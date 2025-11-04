@@ -8,8 +8,22 @@ import Dashboard from './pages/Dashboard';
 import PortfolioManagement from './pages/PortfolioManagement';
 import ProjectProgress from './pages/PortfolioManagement/ProjectProgress';
 import ProjectProgressEntry from './pages/PortfolioManagement/ProjectProgressEntry';
+import { useEffect } from 'react';
 
 function App() {
+  useEffect(() => {
+    const testConnection = async () => {
+      try {
+        const res = await fetch('http://localhost:5000/test-db');
+        const data = await res.json();
+        console.log(data.message); // should print “Database connected successfully”
+      } catch (error) {
+        console.error('Connection failed:', error);
+      }
+    };
+    testConnection();
+  }, []);
+
   return (
     <Router>
       <Routes>
