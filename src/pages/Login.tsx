@@ -15,10 +15,30 @@ function Login() {
     e.preventDefault();
     setIsLoading(true);
 
-    setTimeout(() => {
+    try {
+      const response = await fetch('http://localhost:5000/api/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email: username, password }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        alert(errorData.error || 'Login failed');
+        setIsLoading(false);
+        return;
+      }
+
+      const data = await response.json();
       setIsLoading(false);
       setShowSuccessModal(true);
-    }, 1500);
+    } catch (error) {
+      console.error('Login error:', error);
+      alert('Failed to connect to server');
+      setIsLoading(false);
+    }
   };
 
   const handleSuccessClose = () => {

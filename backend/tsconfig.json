@@ -9,6 +9,6 @@
     "outDir": "dist",
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["backend/**/*"],
+  "include": ["backend/**/*", "backend/types"],
   "exclude": ["node_modules"]
 }
