@@ -1,31 +1,57 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus } from 'lucide-react';
 import AddProjectModal, { ProjectData } from '../../components/PortfolioManagement/AddProjectModal';
 
 interface Project {
-  id: string;
+  id: number;
   title: string;
-  date: string;
-  progress: 'Ongoing' | 'Completed';
-  color: 'yellow' | 'green';
+  created_at: string;
+  status: 'in_progress' | 'completed' | 'planned';
 }
-
-const initialProjects: Project[] = [
-  { id: '00001', title: 'Construction 1', date: 'October 1, 2025', progress: 'Ongoing', color: 'yellow' },
-  { id: '00002', title: 'Construction 2', date: 'October 1, 2024', progress: 'Completed', color: 'green' },
-  { id: '00003', title: 'Construction 3', date: 'October 1, 2024', progress: 'Completed', color: 'green' },
-  { id: '00004', title: 'Construction 4', date: 'October 1, 2025', progress: 'Ongoing', color: 'yellow' },
-  { id: '00005', title: 'Construction 5', date: 'October 1, 2024', progress: 'Completed', color: 'green' },
-  { id: '00006', title: 'Construction 6', date: 'October 1, 2024', progress: 'Ongoing', color: 'yellow' },
-];
 
 export default function PortfolioManagement() {
   const navigate = useNavigate();
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'ONGOING' | 'COMPLETED'>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [projects, setProjects] = useState<Project[]>(initialProjects);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [userId, setUserId] = useState<number | null>(null);
+
+  useEffect(() => {
+    const storedUser = localStorage.getItem('user');
+    if (storedUser) {
+      const user = JSON.parse(storedUser);
+      setUserId(user.id);
+      fetchProjects(user.id);
+    } else {
+      navigate('/');
+    }
+  }, [navigate]);
+
+  // When fetching projects, ensure your status field is properly populated
+ const fetchProjects = async (uid: number) => {
+  try {
+    setIsLoading(true);
+    const response = await fetch(`http://localhost:5000/api/projects/${uid}`);
+    if (!response.ok) throw new Error('Failed to fetch projects');
+
+    const data = await response.json();
+    const mappedProjects = (data.projects || []).map((p: any) => ({
+      id: p.id,
+      title: p.title,
+      created_at: p.created_at, // ISO string
+      status: p.status || 'planned' // default to planned if undefined
+    }));
+    setProjects(mappedProjects);
+  } catch (error) {
+    console.error('Error fetching projects:', error);
+    alert('Failed to load projects');
+  } finally {
+    setIsLoading(false);
+  }
+ };
 
   const handleGoBack = () => {
     navigate('/dashboard');
@@ -39,28 +65,58 @@ export default function PortfolioManagement() {
     setIsModalOpen(false);
   };
 
-  const handleProjectSubmit = (projectData: ProjectData) => {
-    const newProject: Project = {
-      id: String(projects.length + 1).padStart(5, '0'),
-      title: projectData.title,
-      date: projectData.startDate,
-      progress: 'Ongoing',
-      color: 'yellow'
-    };
+  const handleProjectSubmit = async (projectData: ProjectData) => {
+    if (!userId) return;
 
-    setProjects(prev => [...prev, newProject]);
-    setIsModalOpen(false);
+    try {
+      const response = await fetch('http://localhost:5000/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: projectData.title,
+          description: projectData.description,
+          userId,
+          client: projectData.client,
+          siteLocation: projectData.siteLocation,
+          startDate: projectData.startDate,
+          deadline: projectData.deadline
+        })
+      });
+
+      if (!response.ok) throw new Error('Failed to create project');
+      setIsModalOpen(false);
+      await fetchProjects(userId);
+    } catch (error) {
+      console.error('Error creating project:', error);
+      alert('Failed to create project');
+    }
   };
 
-  const filteredProjects = projects.filter(project => {
-    const matchesFilter = activeFilter === 'ALL' || project.progress.toUpperCase() === activeFilter;
-    return matchesFilter;
-  });
+  // Filter logic remains mostly the same
+ const filteredProjects = projects.filter(project => {
+  if (activeFilter === 'ALL') return true;
+  if (activeFilter === 'ONGOING') return project.status === 'in_progress';
+  if (activeFilter === 'COMPLETED') return project.status === 'completed';
+  return true;
+ });
 
-  const getColorClass = (color: 'yellow' | 'green') => {
-    return color === 'yellow'
+  const getColorClass = (status: string) => {
+    return status === 'in_progress'
       ? 'bg-[#FDB022]'
       : 'bg-green-600';
+  };
+
+  const getStatusDisplay = (status: string) => {
+  switch (status) {
+    case 'in_progress':
+      return 'Ongoing';
+    case 'completed':
+      return 'Completed';
+    case 'planned':
+      return 'Planned';
+    default:
+      return 'Unknown';
+    }
   };
 
   return (
@@ -166,73 +222,81 @@ export default function PortfolioManagement() {
           </motion.div>
         </div>
 
-        <motion.div
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.5 }}
-        >
-          <AnimatePresence mode="popLayout">
-            {filteredProjects.map((project, index) => (
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#FA5426] mx-auto mb-4"></div>
+              <p className="text-gray-600">Loading projects...</p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <motion.div
+              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.5 }}
+            >
+              <AnimatePresence mode="popLayout">
+                {filteredProjects.map((project, index) => (
+                  <motion.div
+                    key={project.id}
+                    layout
+                    initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.9, y: -20 }}
+                    transition={{
+                      duration: 0.3,
+                      delay: index * 0.05,
+                      layout: { duration: 0.3 }
+                    }}
+                    whileHover={{ y: -5, scale: 1.02, boxShadow: "0 10px 30px rgba(0,0,0,0.15)" }}
+                    onClick={() => navigate(`/project-progress/${project.id}`, {
+                      state: {
+                        project: {
+                          id: project.id,
+                          title: project.title,
+                          status: project.status,
+                          created_at: project.created_at
+                        }
+                      }
+                    })}
+                    className="bg-white rounded-xl border-2 border-gray-200 hover:border-gray-300 shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden cursor-pointer relative flex"
+                  >
+                    <div className={`w-2 ${getColorClass(project.status)}`}></div>
+
+                    <div className="p-5 flex-1">
+                      <div className="flex items-start justify-between mb-3">
+                        <h3 className="text-xl font-bold text-gray-900">{project.title}</h3>
+                        <span className="text-xs font-semibold text-gray-400 bg-gray-100 px-2 py-1 rounded">{project.id.toString().padStart(5, '0')}</span>
+                      </div>
+
+                      <div className="space-y-1 text-sm">
+                        <div>
+                          <span className="font-medium text-gray-700">Date : </span>
+                          <span className="text-gray-600">{new Date(project.created_at).toLocaleDateString()}</span>
+                        </div>
+                        <div>
+                          <span className="font-medium text-gray-700">Progress : </span>
+                          <span className="font-semibold">{getStatusDisplay(project.status)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </motion.div>
+
+            {filteredProjects.length === 0 && (
               <motion.div
-                key={project.id}
-                layout
-                initial={{ opacity: 0, scale: 0.9, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.9, y: -20 }}
-                transition={{
-                  duration: 0.3,
-                  delay: index * 0.05,
-                  layout: { duration: 0.3 }
-                }}
-                whileHover={{ y: -5, scale: 1.02, boxShadow: "0 10px 30px rgba(0,0,0,0.15)" }}
-                onClick={() => navigate(`/project-progress/${project.id}`, {
-                  state: {
-                    project: {
-                      id: project.id,
-                      title: project.title,
-                      clientName: 'Client Name',
-                      description: '',
-                      startDate: project.date,
-                      deadline: new Date(new Date(project.date).setMonth(new Date(project.date).getMonth() + 6)).toISOString().split('T')[0],
-                      progress: project.progress
-                    }
-                  }
-                })}
-                className="bg-white rounded-xl border-2 border-gray-200 hover:border-gray-300 shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden cursor-pointer relative flex"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="text-center py-16"
               >
-                <div className={`w-2 ${getColorClass(project.color)}`}></div>
-
-                <div className="p-5 flex-1">
-                  <div className="flex items-start justify-between mb-3">
-                    <h3 className="text-xl font-bold text-gray-900">{project.title}</h3>
-                    <span className="text-xs font-semibold text-gray-400 bg-gray-100 px-2 py-1 rounded">{project.id}</span>
-                  </div>
-
-                  <div className="space-y-1 text-sm">
-                    <div>
-                      <span className="font-medium text-gray-700">Date : </span>
-                      <span className="text-gray-600">{project.date}</span>
-                    </div>
-                    <div>
-                      <span className="font-medium text-gray-700">Progress : </span>
-                      <span className="font-semibold">{project.progress}</span>
-                    </div>
-                  </div>
-                </div>
+                <p className="text-gray-500 text-lg">No projects found matching your criteria.</p>
               </motion.div>
-            ))}
-          </AnimatePresence>
-        </motion.div>
-
-        {filteredProjects.length === 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-center py-16"
-          >
-            <p className="text-gray-500 text-lg">No projects found matching your criteria.</p>
-          </motion.div>
+            )}
+          </>
         )}
       </div>
 

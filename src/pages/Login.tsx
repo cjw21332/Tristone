@@ -32,6 +32,7 @@ function Login() {
       }
 
       const data = await response.json();
+      localStorage.setItem('user', JSON.stringify(data.user));
       setIsLoading(false);
       setShowSuccessModal(true);
     } catch (error) {
