@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "start": "node --loader ts-node/esm server.ts",
-    "dev": "node --watch server.ts"
-  },
+   "dev": "npx ts-node-esm ./server.ts",  
+  "build": "tsc",
+  "start": "node ./dist/server.ts"
+},
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",

@@ -21,7 +21,7 @@ function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/portfolio-management" element={<PortfolioManagement />} />
         <Route path="/project-progress/:projectId" element={<ProjectProgress />} />
-        <Route path="/project-progress-entry" element={<ProjectProgressEntry />} />
+        <Route path="/project-progress-entry/:entryId" element={<ProjectProgressEntry />} />
       </Routes>
     </Router>
   );

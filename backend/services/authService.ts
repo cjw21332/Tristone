@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { query } from './database.js';
+import { query } from './database.ts';
 
 interface User {
   id: number;
