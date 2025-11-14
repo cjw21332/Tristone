@@ -163,12 +163,14 @@ export default function Dashboard() {
                 title="Project Costs & Receipts"
                 iconSrcOrange="/Project Costs & Receipts icon.png"
                 iconSrcWhite="/ProjecCostAndReceipts_white.png"
+                onClick={() => navigate('/project-costs-receipts')}
               />
 
               <DashboardCard
                 title="Employees & Payroll"
                 iconSrcOrange="/Employees & Payroll icon.png"
                 iconSrcWhite="/Employees_white.png"
+                onClick={() => navigate('/employees-payroll')}
               />
             </div>
 

@@ -8,6 +8,12 @@ import Dashboard from './pages/Dashboard';
 import PortfolioManagement from './pages/PortfolioManagement';
 import ProjectProgress from './pages/PortfolioManagement/ProjectProgress';
 import ProjectProgressEntry from './pages/PortfolioManagement/ProjectProgressEntry';
+import ProjectCostsReceipts from './pages/ProjectCostsReceipts';
+import WeeklyExpensesInput from './pages/WeeklyExpensesInput';
+import WeeklyExpensesForm from './pages/WeeklyExpensesForm';
+import WeeklyExpensesOutput from './pages/WeeklyExpensesOutput';
+import ReviewApproveCosts from './pages/ReviewApproveCosts';
+import EmployeesPayroll from './pages/EmployeesPayroll';
 
 function App() {
   return (
@@ -22,6 +28,12 @@ function App() {
         <Route path="/portfolio-management" element={<PortfolioManagement />} />
         <Route path="/project-progress/:projectId" element={<ProjectProgress />} />
         <Route path="/project-progress-entry" element={<ProjectProgressEntry />} />
+        <Route path="/project-costs-receipts" element={<ProjectCostsReceipts />} />
+        <Route path="/weekly-expenses-input" element={<WeeklyExpensesInput />} />
+        <Route path="/weekly-expenses-form" element={<WeeklyExpensesForm />} />
+        <Route path="/weekly-expenses-output" element={<WeeklyExpensesOutput />} />
+        <Route path="/review-approve-costs" element={<ReviewApproveCosts />} />
+        <Route path="/employees-payroll" element={<EmployeesPayroll />} />
       </Routes>
     </Router>
   );
