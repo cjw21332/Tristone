@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 
@@ -6,9 +6,12 @@ interface AddProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (projectData: ProjectData) => void;
+  editMode?: boolean;
+  initialData?: ProjectData;
 }
 
 export interface ProjectData {
+  id?: string;
   title: string;
   client: string;
   startDate: string;
@@ -17,7 +20,7 @@ export interface ProjectData {
   description: string;
 }
 
-export default function AddProjectModal({ isOpen, onClose, onSubmit }: AddProjectModalProps) {
+export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = false, initialData }: AddProjectModalProps) {
   const [formData, setFormData] = useState<ProjectData>({
     title: '',
     client: '',
@@ -26,6 +29,22 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit }: AddProjec
     siteLocation: '',
     description: ''
   });
+
+  // Update form data when modal opens with initial data
+  useEffect(() => {
+    if (isOpen && editMode && initialData) {
+      setFormData(initialData);
+    } else if (isOpen && !editMode) {
+      setFormData({
+        title: '',
+        client: '',
+        startDate: '',
+        deadline: '',
+        siteLocation: '',
+        description: ''
+      });
+    }
+  }, [isOpen, editMode, initialData]);
 
   const formatDateInput = (value: string) => {
     const numbers = value.replace(/\D/g, '');
@@ -113,34 +132,61 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit }: AddProjec
             onClick={handleCancel}
           />
 
-          <div className="fixed inset-0 flex items-center justify-center z-50 p-8">
+          <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
               transition={{ duration: 0.3, ease: "easeOut" }}
-              className="bg-white rounded-3xl shadow-2xl w-full max-w-5xl"
+              className="bg-white rounded-lg shadow-2xl w-full max-w-md"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="p-12">
-                <form onSubmit={handleSubmit} className="space-y-8">
-                  <div className="grid grid-cols-3 gap-8">
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-900 mb-3">
-                        Project Title
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.title}
-                        onChange={(e) => handleChange('title', e.target.value)}
-                        placeholder="Enter Project Title"
-                        className="w-full px-5 py-3.5 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all duration-200 text-sm placeholder:text-gray-400"
-                        required
-                      />
-                    </div>
+              <div className="p-6">
+                <h2 className="text-xl font-bold text-gray-900 mb-6 text-center">Add Project</h2>
 
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-900 mb-1.5">
+                      Project Name
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.title}
+                      onChange={(e) => handleChange('title', e.target.value)}
+                      className="w-full px-3 py-2 rounded border border-gray-300 focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-900 mb-1.5">
+                      Location
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.siteLocation}
+                      onChange={(e) => handleChange('siteLocation', e.target.value)}
+                      className="w-full px-3 py-2 rounded border border-gray-300 focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-900 mb-1.5">
+                      Client
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.client}
+                      onChange={(e) => handleChange('client', e.target.value)}
+                      className="w-full px-3 py-2 rounded border border-gray-300 focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-semibold text-gray-900 mb-3">
+                      <label className="block text-sm font-medium text-gray-900 mb-1.5">
                         Start Date
                       </label>
                       <input
@@ -149,14 +195,14 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit }: AddProjec
                         onChange={(e) => handleDateChange('startDate', e.target.value)}
                         placeholder="MM/DD/YYYY"
                         maxLength={10}
-                        className="w-full px-5 py-3.5 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all duration-200 text-sm placeholder:text-gray-400"
+                        className="w-full px-3 py-2 rounded border border-gray-300 focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm"
                         required
                       />
                     </div>
 
                     <div>
-                      <label className="block text-sm font-semibold text-gray-900 mb-3">
-                        Deadline
+                      <label className="block text-sm font-medium text-gray-900 mb-1.5">
+                        End Date
                       </label>
                       <input
                         type="text"
@@ -164,74 +210,43 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit }: AddProjec
                         onChange={(e) => handleDateChange('deadline', e.target.value)}
                         placeholder="MM/DD/YYYY"
                         maxLength={10}
-                        className="w-full px-5 py-3.5 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all duration-200 text-sm placeholder:text-gray-400"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-8">
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-900 mb-3">
-                        Client
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.client}
-                        onChange={(e) => handleChange('client', e.target.value)}
-                        placeholder="Enter Client's Name"
-                        className="w-full px-5 py-3.5 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all duration-200 text-sm placeholder:text-gray-400"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-900 mb-3">
-                        Site Location
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.siteLocation}
-                        onChange={(e) => handleChange('siteLocation', e.target.value)}
-                        placeholder="Enter Construction Site Address"
-                        className="w-full px-5 py-3.5 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all duration-200 text-sm placeholder:text-gray-400"
+                        className="w-full px-3 py-2 rounded border border-gray-300 focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm"
                         required
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold text-gray-900 mb-3">
-                      Project Description
+                    <label className="block text-sm font-medium text-gray-900 mb-1.5">
+                      Description
                     </label>
                     <textarea
                       value={formData.description}
                       onChange={(e) => handleChange('description', e.target.value)}
-                      placeholder="Enter Project Description"
-                      rows={6}
-                      className="w-full px-5 py-3.5 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all duration-200 text-sm placeholder:text-gray-400 resize-none"
+                      rows={4}
+                      className="w-full px-3 py-2 rounded border border-gray-300 focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm resize-none"
                       required
                     />
                   </div>
 
-                  <div className="flex items-center justify-center gap-6 pt-6">
+                  <div className="flex items-center gap-3 pt-4">
                     <motion.button
                       type="button"
                       onClick={handleCancel}
-                      className="bg-red-600 hover:bg-red-700 text-white font-bold py-3.5 px-16 rounded-full shadow-lg transition-all duration-200 text-sm"
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
+                      className="flex-1 bg-white hover:bg-gray-50 text-gray-700 font-medium py-2.5 px-4 rounded border border-gray-300 transition-all duration-200 text-sm"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
                     >
                       Cancel
                     </motion.button>
 
                     <motion.button
                       type="submit"
-                      className="bg-green-600 hover:bg-green-700 text-white font-bold py-3.5 px-16 rounded-full shadow-lg transition-all duration-200 text-sm"
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
+                      className="flex-1 bg-[#FA5426] hover:bg-[#E94A1F] text-white font-medium py-2.5 px-4 rounded transition-all duration-200 text-sm"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
                     >
-                      Add Project
+                      Submit
                     </motion.button>
                   </div>
                 </form>
