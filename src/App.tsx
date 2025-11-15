@@ -7,7 +7,9 @@ import CreateNewPassword from './pages/CreateNewPassword';
 import Dashboard from './pages/Dashboard';
 import PortfolioManagement from './pages/PortfolioManagement';
 import ProjectProgress from './pages/PortfolioManagement/ProjectProgress';
+import OldProjectProgress from './pages/PortfolioManagement/ProjectProgress/index';
 import ProjectProgressEntry from './pages/PortfolioManagement/ProjectProgressEntry';
+import ProgressEntry from './pages/ProgressEntry';
 import ProjectCostsReceipts from './pages/ProjectCostsReceipts';
 import WeeklyExpensesInput from './pages/WeeklyExpensesInput';
 import WeeklyExpensesForm from './pages/WeeklyExpensesForm';
@@ -27,7 +29,9 @@ function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/portfolio-management" element={<PortfolioManagement />} />
         <Route path="/project-progress/:projectId" element={<ProjectProgress />} />
+        <Route path="/project-progress-detailed/:projectId" element={<OldProjectProgress />} />
         <Route path="/project-progress-entry" element={<ProjectProgressEntry />} />
+        <Route path="/progress-entry/:reportId" element={<ProgressEntry />} />
         <Route path="/project-costs-receipts" element={<ProjectCostsReceipts />} />
         <Route path="/weekly-expenses-input" element={<WeeklyExpensesInput />} />
         <Route path="/weekly-expenses-form" element={<WeeklyExpensesForm />} />
