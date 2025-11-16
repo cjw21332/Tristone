@@ -16,6 +16,8 @@ import WeeklyExpensesForm from './pages/WeeklyExpensesForm';
 import WeeklyExpensesOutput from './pages/WeeklyExpensesOutput';
 import ReviewApproveCosts from './pages/ReviewApproveCosts';
 import EmployeesPayroll from './pages/EmployeesPayroll';
+import ExpenseSummary from './pages/ExpenseSummary';
+import ExpenseReviewApproval from './pages/ExpenseReviewApproval';
 
 function App() {
   return (
@@ -38,6 +40,8 @@ function App() {
         <Route path="/weekly-expenses-output" element={<WeeklyExpensesOutput />} />
         <Route path="/review-approve-costs" element={<ReviewApproveCosts />} />
         <Route path="/employees-payroll" element={<EmployeesPayroll />} />
+        <Route path="/expense-summary" element={<ExpenseSummary />} />
+        <Route path="/expense-review-approval" element={<ExpenseReviewApproval />} />
       </Routes>
     </Router>
   );

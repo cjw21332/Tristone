@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
 import Sidebar from '../components/Layout/Sidebar';
+import NewProjectModal, { ProjectFormData } from '../components/ProjectCosts/NewProjectModal';
 
 interface CostEntry {
   id: string;
@@ -100,13 +101,45 @@ const mockData: CostEntry[] = [
 
 export default function ProjectCostsReceipts() {
   const navigate = useNavigate();
-  const [selectProject, setSelectProject] = useState('Select Project');
-  const [dataRange, setDataRange] = useState('Data Range');
-  const [category, setCategory] = useState('Category');
+  const [selectProject, setSelectProject] = useState('All Projects');
+  const [dataRange, setDataRange] = useState('All Time');
+  const [category, setCategory] = useState('All Categories');
   const [showExportDropdown, setShowExportDropdown] = useState(false);
-  const [entries] = useState<CostEntry[]>(mockData);
+  const [entries, setEntries] = useState<CostEntry[]>(mockData);
+  const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
 
-  const totalExpenses = entries.reduce((sum, entry) => sum + entry.amount, 0);
+  const filteredEntries = useMemo(() => {
+    return entries.filter(entry => {
+      const projectMatch = selectProject === 'All Projects' || entry.projectName === selectProject;
+      const categoryMatch = category === 'All Categories' || entry.category === category;
+
+      let dateMatch = true;
+      if (dataRange !== 'All Time') {
+        const entryDate = new Date(entry.date);
+        const today = new Date();
+
+        if (dataRange === 'Last 7 Days') {
+          const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+          dateMatch = entryDate >= weekAgo;
+        } else if (dataRange === 'Last 30 Days') {
+          const monthAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
+          dateMatch = entryDate >= monthAgo;
+        } else if (dataRange === 'Last 3 Months') {
+          const threeMonthsAgo = new Date(today.getTime() - 90 * 24 * 60 * 60 * 1000);
+          dateMatch = entryDate >= threeMonthsAgo;
+        }
+      }
+
+      return projectMatch && categoryMatch && dateMatch;
+    });
+  }, [entries, selectProject, category, dataRange]);
+
+  const totalExpenses = filteredEntries.reduce((sum, entry) => sum + entry.amount, 0);
+
+  useEffect(() => {
+    console.log('Filters applied:', { selectProject, dataRange, category });
+    console.log('Filtered entries:', filteredEntries.length);
+  }, [selectProject, dataRange, category, filteredEntries]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -122,21 +155,59 @@ export default function ProjectCostsReceipts() {
   };
 
   const handleNewProject = () => {
-    console.log('New Project clicked');
+    setIsNewProjectModalOpen(true);
+  };
+
+  const handleNewProjectSubmit = (projectData: ProjectFormData) => {
+    const newEntry: CostEntry = {
+      id: String(entries.length + 1),
+      projectName: projectData.projectNameId,
+      date: new Date(projectData.date).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      }),
+      type: projectData.typeOfExpense,
+      category: projectData.category,
+      quantityHours: `${projectData.quantity} ${projectData.unit}`,
+      amount: parseFloat(projectData.total.replace('₱', '').replace(',', '')),
+      status: 'Pending'
+    };
+
+    setEntries(prev => [...prev, newEntry]);
+    setIsNewProjectModalOpen(false);
   };
 
   const handleViewSummary = () => {
-    console.log('View Summary clicked');
+    navigate('/expense-summary');
   };
 
   const handleExportPDF = () => {
-    console.log('Export PDF clicked');
+    const dataToExport = {
+      filters: { project: selectProject, dateRange: dataRange, category },
+      entries: filteredEntries,
+      totalExpenses
+    };
+    console.log('Exporting to PDF:', dataToExport);
+    alert(`Exporting ${filteredEntries.length} entries to PDF\nTotal: ₱${totalExpenses.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`);
     setShowExportDropdown(false);
   };
 
   const handleExportExcel = () => {
-    console.log('Export Excel clicked');
+    const dataToExport = {
+      filters: { project: selectProject, dateRange: dataRange, category },
+      entries: filteredEntries,
+      totalExpenses
+    };
+    console.log('Exporting to Excel:', dataToExport);
+    alert(`Exporting ${filteredEntries.length} entries to Excel\nTotal: ₱${totalExpenses.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`);
     setShowExportDropdown(false);
+  };
+
+  const handleRowClick = (entry: CostEntry) => {
+    navigate('/expense-review-approval', {
+      state: { entry }
+    });
   };
 
   return (
@@ -161,11 +232,11 @@ export default function ProjectCostsReceipts() {
                     onChange={(e) => setSelectProject(e.target.value)}
                     className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[180px]"
                   >
-                    <option>Select Project</option>
-                    <option>Condominium 1</option>
-                    <option>Metro Office Renovation</option>
-                    <option>Apartment Renovation</option>
-                    <option>Residential Complex</option>
+                    <option value="All Projects">All Projects</option>
+                    <option value="Condominium 1">Condominium 1</option>
+                    <option value="Metro Office Renovation">Metro Office Renovation</option>
+                    <option value="Apartment Renovation">Apartment Renovation</option>
+                    <option value="Residential Complex">Residential Complex</option>
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
                 </div>
@@ -176,11 +247,10 @@ export default function ProjectCostsReceipts() {
                     onChange={(e) => setDataRange(e.target.value)}
                     className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[180px]"
                   >
-                    <option>Data Range</option>
-                    <option>Last 7 Days</option>
-                    <option>Last 30 Days</option>
-                    <option>Last 3 Months</option>
-                    <option>Custom Range</option>
+                    <option value="All Time">All Time</option>
+                    <option value="Last 7 Days">Last 7 Days</option>
+                    <option value="Last 30 Days">Last 30 Days</option>
+                    <option value="Last 3 Months">Last 3 Months</option>
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
                 </div>
@@ -191,12 +261,12 @@ export default function ProjectCostsReceipts() {
                     onChange={(e) => setCategory(e.target.value)}
                     className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[180px]"
                   >
-                    <option>Category</option>
-                    <option>Civil Works</option>
-                    <option>Tools & Equipment</option>
-                    <option>Painting</option>
-                    <option>Structural Steel work</option>
-                    <option>Electrical</option>
+                    <option value="All Categories">All Categories</option>
+                    <option value="Civil Works">Civil Works</option>
+                    <option value="Tools & Equipment">Tools & Equipment</option>
+                    <option value="Painting">Painting</option>
+                    <option value="Structural Steel work">Structural Steel work</option>
+                    <option value="Electrical">Electrical</option>
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
                 </div>
@@ -291,16 +361,24 @@ export default function ProjectCostsReceipts() {
                   </tr>
                 </thead>
                 <tbody>
-                  {entries.map((entry, index) => (
+                  {filteredEntries.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center">
+                        <p className="text-gray-500 text-sm">No entries found matching the selected filters.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredEntries.map((entry, index) => (
                     <motion.tr
                       key={entry.id}
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.3, delay: 0.2 + index * 0.05 }}
-                      className="border-b border-gray-100 hover:bg-gray-50 transition-colors duration-150"
+                      onClick={() => handleRowClick(entry)}
+                      className="border-b border-gray-100 hover:bg-gray-50 transition-colors duration-150 cursor-pointer"
                     >
                       <td className="py-4 px-6">
-                        <span className="text-sm text-gray-900">{entry.projectName}</span>
+                        <span className="text-sm text-gray-900 hover:text-[#FA5426] transition-colors">{entry.projectName}</span>
                       </td>
                       <td className="py-4 px-6">
                         <span className="text-sm text-gray-900">{entry.date}</span>
@@ -329,7 +407,7 @@ export default function ProjectCostsReceipts() {
                         </span>
                       </td>
                     </motion.tr>
-                  ))}
+                  )))}
                 </tbody>
                 <tfoot>
                   <tr className="bg-blue-50 border-t-2 border-gray-200">
@@ -355,6 +433,12 @@ export default function ProjectCostsReceipts() {
           onClick={() => setShowExportDropdown(false)}
         />
       )}
+
+      <NewProjectModal
+        isOpen={isNewProjectModalOpen}
+        onClose={() => setIsNewProjectModalOpen(false)}
+        onSubmit={handleNewProjectSubmit}
+      />
     </div>
   );
 }
