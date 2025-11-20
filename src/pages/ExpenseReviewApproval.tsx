@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ChevronDown, Plus, Check, X, AlertCircle } from 'lucide-react';
+import { ChevronDown, Plus, Check, X, AlertCircle, ArrowLeft } from 'lucide-react';
 import Sidebar from '../components/Layout/Sidebar';
 import SuccessModal from '../components/SuccessModal';
 import ErrorModal from '../components/ErrorModal';
@@ -132,7 +132,18 @@ export default function ExpenseReviewApproval() {
             transition={{ duration: 0.4 }}
             className="mb-8"
           >
-            <h1 className="text-3xl font-bold text-gray-900 mb-6">Project Costs & Receipts</h1>
+            <div className="flex items-center justify-between mb-6">
+              <h1 className="text-3xl font-bold text-gray-900">Project Costs & Receipts</h1>
+              <motion.button
+                onClick={handleGoBack}
+                className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200 flex items-center gap-2"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back
+              </motion.button>
+            </div>
 
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -185,7 +196,7 @@ export default function ExpenseReviewApproval() {
               <div className="flex items-center gap-3">
                 <motion.button
                   onClick={handleNewProject}
-                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-5 py-2 font-semibold text-sm shadow-sm transition-all duration-200 flex items-center gap-2"
+                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200 flex items-center gap-2"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                 >
@@ -195,7 +206,7 @@ export default function ExpenseReviewApproval() {
 
                 <motion.button
                   onClick={handleViewSummary}
-                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-5 py-2 font-semibold text-sm shadow-sm transition-all duration-200"
+                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                 >
@@ -204,7 +215,7 @@ export default function ExpenseReviewApproval() {
 
                 <motion.button
                   onClick={handleExportReport}
-                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-5 py-2 font-semibold text-sm shadow-sm transition-all duration-200"
+                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                 >

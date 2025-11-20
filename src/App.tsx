@@ -4,7 +4,6 @@ import ForgotPassword from './pages/ForgotPassword';
 import VerifyOTP from './pages/VerifyOTP';
 import SecurityQuestion from './pages/SecurityQuestion';
 import CreateNewPassword from './pages/CreateNewPassword';
-import Dashboard from './pages/Dashboard';
 import PortfolioManagement from './pages/PortfolioManagement';
 import ProjectProgress from './pages/PortfolioManagement/ProjectProgress';
 import OldProjectProgress from './pages/PortfolioManagement/ProjectProgress/index';
@@ -18,6 +17,8 @@ import ReviewApproveCosts from './pages/ReviewApproveCosts';
 import EmployeesPayroll from './pages/EmployeesPayroll';
 import ExpenseSummary from './pages/ExpenseSummary';
 import ExpenseReviewApproval from './pages/ExpenseReviewApproval';
+import InventoryMaterials from './pages/InventoryMaterials';
+import ReportsAnalytics from './pages/ReportsAnalytics';
 
 function App() {
   return (
@@ -28,7 +29,6 @@ function App() {
         <Route path="/verify-otp" element={<VerifyOTP />} />
         <Route path="/security-question" element={<SecurityQuestion />} />
         <Route path="/create-new-password" element={<CreateNewPassword />} />
-        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/portfolio-management" element={<PortfolioManagement />} />
         <Route path="/project-progress/:projectId" element={<ProjectProgress />} />
         <Route path="/project-progress-detailed/:projectId" element={<OldProjectProgress />} />
@@ -42,6 +42,8 @@ function App() {
         <Route path="/employees-payroll" element={<EmployeesPayroll />} />
         <Route path="/expense-summary" element={<ExpenseSummary />} />
         <Route path="/expense-review-approval" element={<ExpenseReviewApproval />} />
+        <Route path="/inventory-materials" element={<InventoryMaterials />} />
+        <Route path="/reports-analytics" element={<ReportsAnalytics />} />
       </Routes>
     </Router>
   );

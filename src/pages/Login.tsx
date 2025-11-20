@@ -24,7 +24,7 @@ function Login() {
   const handleSuccessClose = () => {
     setShowSuccessModal(false);
     setTimeout(() => {
-      navigate('/dashboard');
+      navigate('/portfolio-management');
     }, 300);
   };
 

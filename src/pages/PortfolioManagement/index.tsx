@@ -167,17 +167,9 @@ export default function PortfolioManagement() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="mb-8 flex items-center justify-between"
+            className="mb-8"
           >
             <h1 className="text-3xl font-bold text-gray-900">Projects</h1>
-            <motion.button
-              onClick={() => navigate('/dashboard')}
-              className="bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg px-6 py-2 font-semibold text-sm transition-all duration-200"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-            >
-              Back to Dashboard
-            </motion.button>
           </motion.div>
 
           <motion.div
