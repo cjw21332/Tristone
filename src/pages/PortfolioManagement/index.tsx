@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Plus, MoreVertical, ChevronDown } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Plus, MoreVertical, ChevronDown, Edit, Trash2 } from 'lucide-react';
 import Sidebar from '../../components/Layout/Sidebar';
 import AddProjectModal, { ProjectData } from '../../components/PortfolioManagement/AddProjectModal';
 
@@ -48,12 +48,53 @@ const initialProjects: Project[] = [
 
 export default function PortfolioManagement() {
   const navigate = useNavigate();
-  const [projects, setProjects] = useState<Project[]>(initialProjects);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
-  const [statusFilter, setStatusFilter] = useState('Status');
-  const [monthFilter, setMonthFilter] = useState('Month');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [monthFilter, setMonthFilter] = useState('All');
   const [openActionMenu, setOpenActionMenu] = useState<string | null>(null);
+
+  const fetchProjects = async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch('http://localhost:5000/api/projects');
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch projects: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      // Transform backend data to match frontend Project interface
+      const transformedProjects: Project[] = data.map((project: any) => ({
+        id: project._id || project.id,
+        name: project.projectName,
+        location: project.location,
+        status: project.status as 'Ongoing' | 'Completed' | 'On Hold',
+        client: project.client,
+        startDate: project.startDate,
+        endDate: project.endDate,
+        description: project.description
+      }));
+
+      setProjects(transformedProjects);
+      setIsLoading(false);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'An error occurred while fetching projects';
+      setError(errorMessage);
+      setIsLoading(false);
+      console.error('Error fetching projects:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchProjects();
+  }, []);
 
   const handleAddProject = () => {
     setEditingProject(null);
@@ -65,52 +106,64 @@ export default function PortfolioManagement() {
     setEditingProject(null);
   };
 
-  const handleProjectSubmit = (projectData: ProjectData) => {
+  const handleProjectSubmit = async (projectData: ProjectData) => {
     if (editingProject) {
-      // Update existing project
-      setProjects(prev => prev.map(p =>
-        p.id === editingProject.id
-          ? {
-              ...p,
-              name: projectData.title,
-              location: projectData.siteLocation,
-              client: projectData.client,
-              startDate: projectData.startDate,
-              endDate: projectData.deadline,
-              description: projectData.description
-            }
-          : p
-      ));
+      // Update existing project - API call handled in modal
+      // After successful update, refetch the list
+      await fetchProjects();
     } else {
-      // Add new project
-      const newProject: Project = {
-        id: String(projects.length + 1),
-        name: projectData.title,
-        location: projectData.siteLocation,
-        status: 'Ongoing',
-        client: projectData.client,
-        startDate: projectData.startDate,
-        endDate: projectData.deadline,
-        description: projectData.description
-      };
-      setProjects(prev => [...prev, newProject]);
+      // After adding a new project, refetch the list to get the updated data
+      await fetchProjects();
     }
     setIsModalOpen(false);
     setEditingProject(null);
   };
 
-  const handleEdit = (projectId: string) => {
+  const handleEdit = async (projectId: string) => {
+    setOpenActionMenu(null);
+
+    // Find the project to edit
     const projectToEdit = projects.find(p => p.id === projectId);
+
     if (projectToEdit) {
       setEditingProject(projectToEdit);
       setIsModalOpen(true);
+    } else {
+      alert('Project not found');
     }
-    setOpenActionMenu(null);
   };
 
-  const handleDelete = (projectId: string) => {
-    setProjects(prev => prev.filter(p => p.id !== projectId));
+  const handleDelete = async (projectId: string) => {
     setOpenActionMenu(null);
+
+    // Show confirmation dialog
+    const confirmed = window.confirm('Are you sure you want to delete this project? This action cannot be undone.');
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`http://localhost:5000/api/projects/${projectId}`, {
+        method: 'DELETE',
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to delete project: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        // Refresh the project list
+        await fetchProjects();
+      } else {
+        alert(data.message || 'Failed to delete project');
+      }
+    } catch (error) {
+      console.error('Error deleting project:', error);
+      alert('An error occurred while deleting the project. Please try again.');
+    }
   };
 
   const handleProjectClick = (project: Project) => {
@@ -129,6 +182,56 @@ export default function PortfolioManagement() {
       }
     });
   };
+
+  const handleStatusChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setStatusFilter(e.target.value);
+  };
+
+  const handleMonthChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setMonthFilter(e.target.value);
+  };
+
+  const getMonthFromDate = (dateString: string): string => {
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    // Try to parse the date string
+    // Handle MM/DD/YYYY format
+    const datePattern = /(\d{1,2})\/(\d{1,2})\/(\d{4})/;
+    const match = dateString.match(datePattern);
+
+    if (match) {
+      const month = parseInt(match[1], 10) - 1; // Convert to 0-indexed
+      if (month >= 0 && month < 12) {
+        return monthNames[month];
+      }
+    }
+
+    // Try standard Date parsing
+    const date = new Date(dateString);
+    if (!isNaN(date.getTime())) {
+      return monthNames[date.getMonth()];
+    }
+
+    return '';
+  };
+
+  const filteredProjects = projects.filter(project => {
+    // Filter by status
+    const statusMatch = statusFilter === 'All' || project.status === statusFilter;
+
+    // Filter by month (check both startDate and endDate)
+    let monthMatch = true;
+    if (monthFilter !== 'All') {
+      const startMonth = getMonthFromDate(project.startDate);
+      const endMonth = getMonthFromDate(project.endDate);
+      monthMatch = startMonth === monthFilter || endMonth === monthFilter;
+    }
+
+    return statusMatch && monthMatch;
+  });
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -176,20 +279,20 @@ export default function PortfolioManagement() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.1 }}
-            className="bg-white rounded-xl shadow-sm border border-gray-200 p-6"
+            className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden"
           >
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
               <div className="flex items-center gap-3">
                 <div className="relative">
                   <select
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
+                    onChange={handleStatusChange}
                     className="appearance-none bg-white border border-gray-300 rounded-lg px-4 py-2 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200"
                   >
-                    <option>Status</option>
-                    <option>Ongoing</option>
-                    <option>Completed</option>
-                    <option>On Hold</option>
+                    <option value="All">All Status</option>
+                    <option value="Ongoing">Ongoing</option>
+                    <option value="Completed">Completed</option>
+                    <option value="On Hold">On Hold</option>
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
                 </div>
@@ -197,22 +300,22 @@ export default function PortfolioManagement() {
                 <div className="relative">
                   <select
                     value={monthFilter}
-                    onChange={(e) => setMonthFilter(e.target.value)}
+                    onChange={handleMonthChange}
                     className="appearance-none bg-white border border-gray-300 rounded-lg px-4 py-2 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200"
                   >
-                    <option>Month</option>
-                    <option>January</option>
-                    <option>February</option>
-                    <option>March</option>
-                    <option>April</option>
-                    <option>May</option>
-                    <option>June</option>
-                    <option>July</option>
-                    <option>August</option>
-                    <option>September</option>
-                    <option>October</option>
-                    <option>November</option>
-                    <option>December</option>
+                    <option value="All">All Months</option>
+                    <option value="January">January</option>
+                    <option value="February">February</option>
+                    <option value="March">March</option>
+                    <option value="April">April</option>
+                    <option value="May">May</option>
+                    <option value="June">June</option>
+                    <option value="July">July</option>
+                    <option value="August">August</option>
+                    <option value="September">September</option>
+                    <option value="October">October</option>
+                    <option value="November">November</option>
+                    <option value="December">December</option>
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
                 </div>
@@ -230,108 +333,134 @@ export default function PortfolioManagement() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="w-full table-fixed">
                 <thead>
-                  <tr className="border-b border-gray-200">
-                    <th className="text-left py-4 px-4 text-sm font-semibold text-gray-700 bg-gray-50">
+                  <tr className="border-b border-gray-200 bg-gray-50">
+                    <th className="text-left py-3.5 px-6 text-sm font-semibold text-gray-900 w-[18%]">
                       Project Name
                     </th>
-                    <th className="text-left py-4 px-4 text-sm font-semibold text-gray-700 bg-gray-50">
+                    <th className="text-left py-3.5 px-6 text-sm font-semibold text-gray-900 w-[15%]">
                       Location
                     </th>
-                    <th className="text-left py-4 px-4 text-sm font-semibold text-gray-700 bg-gray-50">
+                    <th className="text-left py-3.5 px-6 text-sm font-semibold text-gray-900 w-[13%]">
                       Status
                     </th>
-                    <th className="text-left py-4 px-4 text-sm font-semibold text-gray-700 bg-gray-50">
+                    <th className="text-left py-3.5 px-6 text-sm font-semibold text-gray-900 w-[15%]">
                       Client
                     </th>
-                    <th className="text-left py-4 px-4 text-sm font-semibold text-gray-700 bg-gray-50">
+                    <th className="text-left py-3.5 px-6 text-sm font-semibold text-gray-900 w-[16%]">
                       Start Date
                     </th>
-                    <th className="text-left py-4 px-4 text-sm font-semibold text-gray-700 bg-gray-50">
+                    <th className="text-left py-3.5 px-6 text-sm font-semibold text-gray-900 w-[16%]">
                       End Date
                     </th>
-                    <th className="py-4 px-4 bg-gray-50"></th>
+                    <th className="py-3.5 px-6 w-[7%]"></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {projects.map((project, index) => (
-                    <motion.tr
-                      key={project.id}
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.3, delay: 0.2 + index * 0.05 }}
-                      onClick={() => handleProjectClick(project)}
-                      className="border-b border-gray-100 hover:bg-gray-50 transition-colors duration-150 cursor-pointer"
-                    >
-                      <td className="py-4 px-4">
-                        <span className="text-sm font-medium text-gray-900 hover:text-[#FA5426] transition-colors">{project.name}</span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <span className="text-sm text-gray-600">{project.location}</span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <span
-                          className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${getStatusColor(
-                            project.status
-                          )}`}
-                        >
-                          {project.status}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <span className="text-sm text-gray-600">{project.client}</span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <span className="text-sm text-gray-600">{project.startDate}</span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <span className="text-sm text-gray-600">{project.endDate}</span>
-                      </td>
-                      <td className="py-4 px-4 relative">
-                        <div className="flex items-center justify-end">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenActionMenu(openActionMenu === project.id ? null : project.id);
-                            }}
-                            className="text-gray-400 hover:text-gray-600 transition-colors p-1"
-                          >
-                            <MoreVertical className="w-5 h-5" />
-                          </button>
-
-                          {openActionMenu === project.id && (
-                            <motion.div
-                              initial={{ opacity: 0, scale: 0.95, y: -10 }}
-                              animate={{ opacity: 1, scale: 1, y: 0 }}
-                              exit={{ opacity: 0, scale: 0.95, y: -10 }}
-                              className="absolute right-8 top-12 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-10 min-w-[120px]"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                onClick={() => handleEdit(project.id)}
-                                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                </svg>
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => handleDelete(project.id)}
-                                className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                                Delete
-                              </button>
-                            </motion.div>
-                          )}
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center">
+                        <div className="flex flex-col items-center justify-center">
+                          <motion.div
+                            animate={{ rotate: 360 }}
+                            transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                            className="w-8 h-8 border-4 border-[#FA5426] border-t-transparent rounded-full mb-3"
+                          />
+                          <p className="text-sm text-gray-500">Loading projects...</p>
                         </div>
                       </td>
-                    </motion.tr>
-                  ))}
+                    </tr>
+                  ) : filteredProjects.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center">
+                        <p className="text-sm text-gray-500">
+                          {projects.length === 0
+                            ? 'No projects found. Click + New Project to add one.'
+                            : 'No projects match the selected filters.'}
+                        </p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredProjects.map((project, index) => (
+                      <motion.tr
+                        key={project.id}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.3, delay: 0.2 + index * 0.05 }}
+                        onClick={() => handleProjectClick(project)}
+                        className="border-b border-gray-100 hover:bg-gray-50 transition-colors duration-150 cursor-pointer group"
+                      >
+                        <td className="py-3.5 px-6">
+                          <span className="text-sm font-medium text-gray-900 group-hover:text-[#FA5426] transition-colors">{project.name}</span>
+                        </td>
+                        <td className="py-3.5 px-6">
+                          <span className="text-sm text-gray-700">{project.location}</span>
+                        </td>
+                        <td className="py-3.5 px-6">
+                          <span
+                            className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${getStatusColor(
+                              project.status
+                            )}`}
+                          >
+                            {project.status}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-6">
+                          <span className="text-sm text-gray-700">{project.client}</span>
+                        </td>
+                        <td className="py-3.5 px-6">
+                          <span className="text-sm text-gray-700">{project.startDate}</span>
+                        </td>
+                        <td className="py-3.5 px-6">
+                          <span className="text-sm text-gray-700">{project.endDate}</span>
+                        </td>
+                        <td className="py-3.5 px-6 relative">
+                          <div className="flex items-center justify-center">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenActionMenu(openActionMenu === project.id ? null : project.id);
+                              }}
+                              className="text-gray-400 hover:text-gray-700 transition-colors p-1 rounded hover:bg-gray-100"
+                            >
+                              <MoreVertical className="w-5 h-5" />
+                            </button>
+                          </div>
+
+                          <AnimatePresence>
+                            {openActionMenu === project.id && (
+                              <motion.div
+                                initial={{ opacity: 0, scale: 0.95 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.95 }}
+                                transition={{ duration: 0.15 }}
+                                className="absolute right-full top-0 mr-2 bg-white rounded-lg shadow-xl border border-gray-200 py-1 z-50 min-w-[130px] overflow-hidden"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <motion.button
+                                  onClick={() => handleEdit(project.id)}
+                                  className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2 font-medium"
+                                  whileHover={{ backgroundColor: 'rgba(243, 244, 246, 1)' }}
+                                >
+                                  <Edit className="w-4 h-4 text-gray-600" strokeWidth={2} />
+                                  Rename
+                                </motion.button>
+                                <motion.button
+                                  onClick={() => handleDelete(project.id)}
+                                  className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2 font-medium"
+                                  whileHover={{ backgroundColor: 'rgba(254, 242, 242, 1)' }}
+                                >
+                                  <Trash2 className="w-4 h-4 text-red-600" strokeWidth={2} />
+                                  Delete
+                                </motion.button>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </td>
+                      </motion.tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, MoreVertical, Edit2, Trash2, ArrowLeft, Folder, FileText, Image as ImageIcon, Upload } from 'lucide-react';
 import Sidebar from '../../components/Layout/Sidebar';
@@ -37,7 +37,14 @@ interface FileItem {
 export default function ProjectProgress() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { projectId } = useParams<{ projectId: string }>();
   const project = location.state?.project as ProjectData;
+
+  // State variables for API data fetching
+  const [projectData, setProjectData] = useState<ProjectData | null>(null);
+  const [progressEntries, setProgressEntries] = useState<ProgressReport[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'FILES'>('OVERVIEW');
   const [openActionMenu, setOpenActionMenu] = useState<string | null>(null);
@@ -48,12 +55,14 @@ export default function ProjectProgress() {
   const [isAddFolderModalOpen, setIsAddFolderModalOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [progressReports, setProgressReports] = useState<ProgressReport[]>([
-    { id: '1', name: 'Progress Report 1', dateModified: '1 October 2025' },
-    { id: '2', name: 'Progress Report 2', dateModified: '5 October 2025' },
-    { id: '3', name: 'Progress Report 3', dateModified: '9 October 2025' },
+  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+  const [folderBreadcrumb, setFolderBreadcrumb] = useState<Array<{ id: string | null; name: string }>>([
+    { id: null, name: 'Root' }
   ]);
+
+  const [progressReports, setProgressReports] = useState<ProgressReport[]>([]);
+  const [isLoadingReports, setIsLoadingReports] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   const [files, setFiles] = useState<FileItem[]>([
     { id: '1', name: 'Agreements', type: 'folder', dateModified: '1 October 2025' },
@@ -61,6 +70,111 @@ export default function ProjectProgress() {
     { id: '3', name: 'Contract.pdf', type: 'file', dateModified: '6 October 2025', fileType: 'pdf' },
     { id: '4', name: 'Site.png', type: 'file', dateModified: '6 October 2025', fileType: 'png' },
   ]);
+
+  // Fetch progress reports from backend
+  useEffect(() => {
+    if (!projectId) return;
+
+    const fetchProgressReports = async () => {
+      setIsLoadingReports(true);
+      setReportError(null);
+      try {
+        const response = await fetch(
+          `http://localhost:5000/api/projects/${projectId}/files-and-progress?type=progress_entry`
+        );
+        
+        if (!response.ok) {
+          throw new Error(`Failed to fetch progress reports: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (data.success && Array.isArray(data.items)) {
+          // Transform backend data to match frontend format
+          const reports: ProgressReport[] = data.items.map((item: any) => ({
+            id: item._id,
+            name: item.progress_title || item.name,
+            dateModified: item.updated_at 
+              ? new Date(item.updated_at).toLocaleDateString('en-US', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric'
+                })
+              : new Date().toLocaleDateString('en-US', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric'
+                }),
+            title: item.progress_title || item.name,
+            description: item.description,
+            photos: item.photo_metadata?.map((p: any) => p.storage_path) || []
+          }));
+          setProgressReports(reports);
+        }
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : 'Failed to fetch progress reports';
+        setReportError(errorMessage);
+        console.error('Error fetching progress reports:', err);
+        // Keep empty array if fetch fails
+        setProgressReports([]);
+      } finally {
+        setIsLoadingReports(false);
+      }
+    };
+
+    fetchProgressReports();
+  }, [projectId]);
+
+  // Fetch files and folders from backend
+  useEffect(() => {
+    if (!projectId) return;
+
+    const fetchFiles = async () => {
+      try {
+        // Filter by parent_id to get only items in current folder
+        const parentIdParam = currentFolderId ? `&parent_id=${currentFolderId}` : '&parent_id=root';
+        const response = await fetch(
+          `http://localhost:5000/api/projects/${projectId}/files-and-progress?type=file&type=folder${parentIdParam}`
+        );
+        
+        if (!response.ok) {
+          throw new Error(`Failed to fetch files: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (data.success && Array.isArray(data.items)) {
+          // Transform backend data to match frontend format
+          const filesList: FileItem[] = data.items
+            .filter((item: any) => item.type === 'file' || item.type === 'folder')
+            .map((item: any) => ({
+              id: item._id,
+              name: item.name,
+              type: item.type,
+              dateModified: item.updated_at 
+                ? new Date(item.updated_at).toLocaleDateString('en-US', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric'
+                  })
+                : new Date().toLocaleDateString('en-US', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric'
+                  }),
+              fileType: item.file_type?.split('/').pop() || item.name?.split('.').pop()?.toLowerCase()
+            }));
+          setFiles(filesList);
+        }
+      } catch (err) {
+        console.error('Error fetching files:', err);
+        // Keep empty array if fetch fails
+        setFiles([]);
+      }
+    };
+
+    fetchFiles();
+  }, [projectId, currentFolderId]);
 
   useEffect(() => {
     const handleClickOutside = () => {
@@ -84,21 +198,63 @@ export default function ProjectProgress() {
     setIsAddModalOpen(true);
   };
 
-  const handleAddModalSubmit = (title: string, date: string, description: string, photos: string[]) => {
-    const newReport: ProgressReport = {
-      id: String(Date.now()),
-      name: title,
-      dateModified: new Date(date).toLocaleDateString('en-US', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric'
-      }),
-      title,
-      description,
-      photos
-    };
-    setProgressReports(prev => [...prev, newReport]);
-    setIsAddModalOpen(false);
+  const handleAddModalSubmit = async (title: string, date: string, description: string, photos: string[]) => {
+    if (!projectId) return;
+
+    try {
+      // Convert photos from base64 data URLs to metadata
+      const photoMetadata = photos.map((photo, index) => ({
+        name: `photo_${index + 1}.jpg`,
+        size: photo.length,
+        type: 'image/jpeg'
+      }));
+
+      const response = await fetch(
+        `http://localhost:5000/api/projects/${projectId}/progress-entries`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            progress_title: title,
+            progress_date: date,
+            description: description,
+            photos: photoMetadata
+          })
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Failed to create progress entry: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      if (data.success) {
+        // Add the new report to the list
+        const newReport: ProgressReport = {
+          id: data.entry_id || String(Date.now()),
+          name: title,
+          dateModified: new Date(date).toLocaleDateString('en-US', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric'
+          }),
+          title,
+          description,
+          photos
+        };
+        setProgressReports(prev => [newReport, ...prev]);
+        setIsAddModalOpen(false);
+      } else {
+        throw new Error(data.message || 'Failed to create progress entry');
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to create progress entry';
+      alert(`Error: ${errorMessage}`);
+      console.error('Error creating progress entry:', err);
+    }
   };
 
   const handleRename = (reportId: string) => {
@@ -107,23 +263,80 @@ export default function ProjectProgress() {
     setIsRenameModalOpen(true);
   };
 
-  const handleRenameSubmit = (newName: string) => {
-    if (selectedReportId) {
-      setProgressReports(prev =>
-        prev.map(report =>
-          report.id === selectedReportId
-            ? { ...report, name: newName, title: newName }
-            : report
-        )
+  const handleRenameSubmit = async (newName: string) => {
+    if (!selectedReportId || !projectId) return;
+
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/projects/${projectId}/items/${selectedReportId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            name: newName
+          })
+        }
       );
-      setIsRenameModalOpen(false);
-      setSelectedReportId(null);
+
+      if (!response.ok) {
+        throw new Error(`Failed to rename item: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      if (data.success) {
+        setProgressReports(prev =>
+          prev.map(report =>
+            report.id === selectedReportId
+              ? { ...report, name: newName, title: newName }
+              : report
+          )
+        );
+        setIsRenameModalOpen(false);
+        setSelectedReportId(null);
+      } else {
+        throw new Error(data.message || 'Failed to rename item');
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to rename item';
+      alert(`Error: ${errorMessage}`);
+      console.error('Error renaming item:', err);
     }
   };
 
-  const handleDelete = (reportId: string) => {
-    setProgressReports(prev => prev.filter(report => report.id !== reportId));
-    setOpenActionMenu(null);
+  const handleDelete = async (reportId: string) => {
+    if (!projectId) return;
+
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/projects/${projectId}/items/${reportId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Failed to delete item: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      if (data.success) {
+        setProgressReports(prev => prev.filter(report => report.id !== reportId));
+        setOpenActionMenu(null);
+      } else {
+        throw new Error(data.message || 'Failed to delete item');
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to delete item';
+      alert(`Error: ${errorMessage}`);
+      console.error('Error deleting item:', err);
+    }
   };
 
   const handleReportClick = (report: ProgressReport) => {
@@ -152,21 +365,57 @@ export default function ProjectProgress() {
     setIsAddFolderModalOpen(true);
   };
 
-  const handleAddFolderSubmit = () => {
-    if (newFolderName.trim()) {
-      const newFolder: FileItem = {
-        id: String(Date.now()),
-        name: newFolderName,
-        type: 'folder',
-        dateModified: new Date().toLocaleDateString('en-US', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric'
-        })
+  const handleAddFolderSubmit = async () => {
+    if (!newFolderName.trim() || !projectId) return;
+
+    try {
+      const folderData: any = {
+        name: newFolderName.trim()
       };
-      setFiles(prev => [...prev, newFolder]);
-      setNewFolderName('');
-      setIsAddFolderModalOpen(false);
+      
+      // Only include parent_id if we're inside a folder
+      if (currentFolderId) {
+        folderData.parent_id = currentFolderId;
+      }
+      
+      const response = await fetch(
+        `http://localhost:5000/api/projects/${projectId}/folders`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(folderData)
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Failed to create folder: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      if (data.success) {
+        const newFolder: FileItem = {
+          id: data.folder_id,
+          name: newFolderName.trim(),
+          type: 'folder',
+          dateModified: new Date().toLocaleDateString('en-US', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric'
+          })
+        };
+        setFiles(prev => [...prev, newFolder]);
+        setNewFolderName('');
+        setIsAddFolderModalOpen(false);
+      } else {
+        throw new Error(data.message || 'Failed to create folder');
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to create folder';
+      alert(`Error: ${errorMessage}`);
+      console.error('Error creating folder:', err);
     }
   };
 
@@ -174,27 +423,60 @@ export default function ProjectProgress() {
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const uploadedFiles = e.target.files;
-    if (uploadedFiles) {
-      Array.from(uploadedFiles).forEach((file) => {
+    if (!uploadedFiles || !projectId) return;
+
+    for (const file of Array.from(uploadedFiles)) {
+      try {
         const fileExtension = file.name.split('.').pop()?.toLowerCase() || '';
-        const newFile: FileItem = {
-          id: String(Date.now() + Math.random()),
-          name: file.name,
-          type: 'file',
-          dateModified: new Date().toLocaleDateString('en-US', {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric'
-          }),
-          fileType: fileExtension
-        };
-        setFiles(prev => [...prev, newFile]);
-      });
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
+        
+        // Create FormData to send actual file content
+        const formData = new FormData();
+        formData.append('file', file);
+        
+        // Only include parent_id if we're inside a folder
+        if (currentFolderId) {
+          formData.append('parent_id', currentFolderId);
+        }
+        
+        const response = await fetch(
+          `http://localhost:5000/api/projects/${projectId}/files`,
+          {
+            method: 'POST',
+            body: formData
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(`Failed to upload file: ${response.status}`);
+        }
+
+        const data = await response.json();
+        
+        if (data.success) {
+          const newFile: FileItem = {
+            id: data.file_id,
+            name: file.name,
+            type: 'file',
+            dateModified: new Date().toLocaleDateString('en-US', {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric'
+            }),
+            fileType: fileExtension
+          };
+          setFiles(prev => [...prev, newFile]);
+        }
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : 'Failed to upload file';
+        alert(`Error uploading ${file.name}: ${errorMessage}`);
+        console.error('Error uploading file:', err);
       }
+    }
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
   };
 
@@ -204,23 +486,148 @@ export default function ProjectProgress() {
     setIsRenameModalOpen(true);
   };
 
-  const handleFileRenameSubmit = (newName: string) => {
-    if (selectedFileId) {
-      setFiles(prev =>
-        prev.map(file =>
-          file.id === selectedFileId
-            ? { ...file, name: newName }
-            : file
-        )
+  const handleFileRenameSubmit = async (newName: string) => {
+    if (!selectedFileId || !projectId) return;
+
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/projects/${projectId}/items/${selectedFileId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            name: newName
+          })
+        }
       );
-      setIsRenameModalOpen(false);
-      setSelectedFileId(null);
+
+      if (!response.ok) {
+        throw new Error(`Failed to rename file: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      if (data.success) {
+        setFiles(prev =>
+          prev.map(file =>
+            file.id === selectedFileId
+              ? { ...file, name: newName }
+              : file
+          )
+        );
+        setIsRenameModalOpen(false);
+        setSelectedFileId(null);
+      } else {
+        throw new Error(data.message || 'Failed to rename file');
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to rename file';
+      alert(`Error: ${errorMessage}`);
+      console.error('Error renaming file:', err);
     }
   };
 
-  const handleFileDelete = (fileId: string) => {
-    setFiles(prev => prev.filter(file => file.id !== fileId));
-    setOpenActionMenu(null);
+  const handleFileDelete = async (fileId: string) => {
+    if (!projectId) return;
+
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/projects/${projectId}/items/${fileId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Failed to delete file: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      if (data.success) {
+        setFiles(prev => prev.filter(file => file.id !== fileId));
+        setOpenActionMenu(null);
+      } else {
+        throw new Error(data.message || 'Failed to delete file');
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to delete file';
+      alert(`Error: ${errorMessage}`);
+      console.error('Error deleting file:', err);
+    }
+  };
+
+  const handleFolderClick = (folderId: string, folderName: string) => {
+    setCurrentFolderId(folderId);
+    setFolderBreadcrumb(prev => [
+      ...prev,
+      { id: folderId, name: folderName }
+    ]);
+  };
+
+  const handleBreadcrumbClick = (folderId: string | null, index: number) => {
+    setCurrentFolderId(folderId);
+    setFolderBreadcrumb(prev => prev.slice(0, index + 1));
+  };
+
+  const handleDownloadFile = async (file: FileItem) => {
+    if (!projectId || file.type !== 'file') return;
+
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/projects/${projectId}/files/${file.id}/download`
+      );
+
+      if (!response.ok) {
+        throw new Error(`Failed to download file: ${response.status}`);
+      }
+
+      // Get filename from Content-Disposition header or use the original filename
+      const contentDisposition = response.headers.get('Content-Disposition');
+      let filename = file.name;
+      if (contentDisposition) {
+        const filenameMatch = contentDisposition.match(/filename\*?=(?:UTF-8'')?(?:"([^"]*)"|([^;\s]*))/i);
+        if (filenameMatch) {
+          filename = filenameMatch[1] || filenameMatch[2];
+          // Decode URI components if present
+          try {
+            filename = decodeURIComponent(filename);
+          } catch (e) {
+            // If decoding fails, use the filename as-is
+          }
+        }
+      }
+
+      // Get the content type from the response headers
+      const contentType = response.headers.get('Content-Type') || 'application/octet-stream';
+
+      const blob = await response.blob();
+      
+      // Create object URL and download
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.style.display = 'none';
+      
+      document.body.appendChild(link);
+      link.click();
+      
+      // Cleanup
+      setTimeout(() => {
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+      }, 100);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to download file';
+      alert(`Error downloading file: ${errorMessage}`);
+      console.error('Error downloading file:', err);
+    }
   };
 
   const getFileIcon = (file: FileItem) => {
@@ -467,9 +874,25 @@ export default function ProjectProgress() {
                         </tr>
                       </thead>
                       <tbody>
-                        {progressReports.map((report, index) => (
-                          <motion.tr
-                            key={report.id}
+                        {isLoadingReports ? (
+                          <tr>
+                            <td colSpan={3} className="text-center py-8">
+                              <div className="flex items-center justify-center gap-2">
+                                <div className="animate-spin h-4 w-4 border-2 border-[#FA5426] border-t-transparent rounded-full"></div>
+                                <span className="text-sm text-gray-600">Loading progress reports...</span>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : progressReports.length === 0 ? (
+                          <tr>
+                            <td colSpan={3} className="text-center py-8">
+                              <span className="text-sm text-gray-600">No progress reports yet. Click "Add Entry" to create one.</span>
+                            </td>
+                          </tr>
+                        ) : (
+                          progressReports.map((report, index) => (
+                            <motion.tr
+                              key={report.id}
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ duration: 0.3, delay: 0.5 + index * 0.05 }}
@@ -524,7 +947,8 @@ export default function ProjectProgress() {
                               </div>
                             </td>
                           </motion.tr>
-                        ))}
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </motion.div>
@@ -538,6 +962,23 @@ export default function ProjectProgress() {
                     className="h-full overflow-y-auto"
                   >
                     <div className="p-4">
+                      {/* Breadcrumb Navigation */}
+                      <div className="mb-4 flex items-center gap-2">
+                        {folderBreadcrumb.map((breadcrumb, index) => (
+                          <div key={breadcrumb.id || 'root'} className="flex items-center gap-2">
+                            <button
+                              onClick={() => handleBreadcrumbClick(breadcrumb.id, index)}
+                              className="text-xs font-medium text-[#FA5426] hover:text-[#E94A1F] transition-colors"
+                            >
+                              {breadcrumb.name}
+                            </button>
+                            {index < folderBreadcrumb.length - 1 && (
+                              <span className="text-gray-400">/</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
                       <h3 className="text-sm font-bold text-gray-900 mb-4">Files</h3>
                       <table className="w-full">
                         <thead className="bg-gray-50 border-b border-gray-200">
@@ -558,12 +999,15 @@ export default function ProjectProgress() {
                               initial={{ opacity: 0, y: 10 }}
                               animate={{ opacity: 1, y: 0 }}
                               transition={{ duration: 0.3, delay: 0.5 + index * 0.05 }}
-                              className="border-b border-gray-100 hover:bg-gray-50 transition-colors duration-150"
+                              className={`border-b border-gray-100 ${file.type === 'folder' ? 'hover:bg-gray-50 cursor-pointer' : 'hover:bg-gray-50'} transition-colors duration-150`}
+                              onClick={() => file.type === 'folder' && handleFolderClick(file.id, file.name)}
                             >
                               <td className="py-3 px-4">
                                 <div className="flex items-center gap-3">
                                   {getFileIcon(file)}
-                                  <span className="text-sm text-gray-900">{file.name}</span>
+                                  <span className={`text-sm ${file.type === 'folder' ? 'font-semibold text-[#FA5426] hover:text-[#E94A1F]' : 'text-gray-900'}`}>
+                                    {file.name}
+                                  </span>
                                 </div>
                               </td>
                               <td className="py-3 px-4">
@@ -585,9 +1029,18 @@ export default function ProjectProgress() {
                                     <motion.div
                                       initial={{ opacity: 0, scale: 0.95, y: -10 }}
                                       animate={{ opacity: 1, scale: 1, y: 0 }}
-                                      className="absolute right-8 top-10 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20 min-w-[120px]"
+                                      className="absolute right-8 top-10 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20 min-w-[140px]"
                                       onClick={(e) => e.stopPropagation()}
                                     >
+                                      {file.type === 'file' && (
+                                        <button
+                                          onClick={() => handleDownloadFile(file)}
+                                          className="w-full text-left px-3 py-2 text-xs text-blue-600 hover:bg-blue-50 transition-colors flex items-center gap-2"
+                                        >
+                                          <Upload className="w-3.5 h-3.5" />
+                                          Download
+                                        </button>
+                                      )}
                                       <button
                                         onClick={() => handleFileRename(file.id)}
                                         className="w-full text-left px-3 py-2 text-xs text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2"

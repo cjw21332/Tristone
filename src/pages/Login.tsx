@@ -2,23 +2,33 @@ import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import SuccessModal from '../components/SuccessModal';
+import ErrorModal from '../components/ErrorModal';
+import { useAuth } from '../context/AuthContext';
 
 function Login() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [showErrorModal, setShowErrorModal] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
-    setTimeout(() => {
+    try {
+      await login(username, password);
       setIsLoading(false);
       setShowSuccessModal(true);
-    }, 1500);
+    } catch (error) {
+      setIsLoading(false);
+      setErrorMessage(error instanceof Error ? error.message : 'Login failed');
+      setShowErrorModal(true);
+    }
   };
 
   const handleSuccessClose = () => {
@@ -155,6 +165,12 @@ function Login() {
         isOpen={showSuccessModal}
         onClose={handleSuccessClose}
         message="You have successfully logged in to the system."
+      />
+
+      <ErrorModal
+        isOpen={showErrorModal}
+        onClose={() => setShowErrorModal(false)}
+        message={errorMessage}
       />
     </div>
   );

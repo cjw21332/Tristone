@@ -83,7 +83,7 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
     setFormData(prev => ({ ...prev, [field]: formatted }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!isValidDate(formData.startDate)) {
@@ -96,15 +96,62 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
       return;
     }
 
-    onSubmit(formData);
-    setFormData({
-      title: '',
-      client: '',
-      startDate: '',
-      deadline: '',
-      siteLocation: '',
-      description: ''
-    });
+    try {
+      let response;
+
+      if (editMode && initialData?.id) {
+        // Update existing project
+        response = await fetch(`http://localhost:5000/api/projects/${initialData.id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            projectName: formData.title,
+            location: formData.siteLocation,
+            client: formData.client,
+            startDate: formData.startDate,
+            endDate: formData.deadline,
+            description: formData.description
+          })
+        });
+      } else {
+        // Create new project
+        response = await fetch('http://localhost:5000/api/projects/add', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            projectName: formData.title,
+            location: formData.siteLocation,
+            client: formData.client,
+            startDate: formData.startDate,
+            endDate: formData.deadline,
+            description: formData.description
+          })
+        });
+      }
+
+      const data = await response.json();
+
+      if (response.ok && data.success) {
+        onSubmit(formData);
+        setFormData({
+          title: '',
+          client: '',
+          startDate: '',
+          deadline: '',
+          siteLocation: '',
+          description: ''
+        });
+      } else {
+        alert(data.message || `Failed to ${editMode ? 'update' : 'create'} project. Please try again.`);
+      }
+    } catch (error) {
+      console.error('Error submitting project:', error);
+      alert(`An error occurred while ${editMode ? 'updating' : 'creating'} the project. Please check your connection and try again.`);
+    }
   };
 
   const handleCancel = () => {
@@ -142,7 +189,7 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
               onClick={(e) => e.stopPropagation()}
             >
               <div className="p-6">
-                <h2 className="text-xl font-bold text-gray-900 mb-6 text-center">Add Project</h2>
+                <h2 className="text-xl font-bold text-gray-900 mb-6 text-center">{editMode ? 'Update Project' : 'Add Project'}</h2>
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
@@ -246,7 +293,7 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                     >
-                      Submit
+                      {editMode ? 'Update' : 'Submit'}
                     </motion.button>
                   </div>
                 </form>

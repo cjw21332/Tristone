@@ -11,6 +11,10 @@ dist
 dist-ssr
 *.local
 
+# Electron
+dist_electron
+dist-electron
+
 .vscode/*
 !.vscode/extensions.json
 .idea

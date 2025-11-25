@@ -434,7 +434,7 @@ export default function ProjectProgress() {
                   </div>
                 </div>
 
-                {files.length === 0 ? (
+{files.length === 0 ? (
                   <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
@@ -445,66 +445,62 @@ export default function ProjectProgress() {
                     <p className="text-sm mt-1">Upload files or create folders to get started</p>
                   </motion.div>
                 ) : (
-                  <motion.div
-                    className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
-                    layout
-                  >
-                    <AnimatePresence mode="popLayout">
-                      {files.map((file, index) => (
-                        <motion.div
-                          key={file.id}
-                          layout
-                          initial={{ opacity: 0, scale: 0.9, y: 20 }}
-                          animate={{ opacity: 1, scale: 1, y: 0 }}
-                          exit={{ opacity: 0, scale: 0.9, x: -100 }}
-                          transition={{
-                            duration: 0.3,
-                            delay: index * 0.05,
-                            layout: { duration: 0.3 }
-                          }}
-                          whileHover={{
-                            y: -5,
-                            scale: 1.02,
-                            boxShadow: "0 8px 20px rgba(0,0,0,0.1)",
-                            transition: { duration: 0.2 }
-                          }}
-                          whileTap={{ scale: 0.98 }}
-                          className="relative bg-white rounded-xl border-2 border-gray-200 overflow-hidden cursor-pointer hover:border-[#FDB022] transition-colors duration-200 group"
-                        >
-                          <motion.button
-                            onClick={(e) => handleDeleteFile(file.id, e)}
-                            className="absolute top-2 right-2 z-10 w-8 h-8 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 shadow-lg"
-                            whileHover={{ scale: 1.1 }}
-                            whileTap={{ scale: 0.9 }}
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead className="bg-gray-50 sticky top-0 z-10">
+                        <tr className="border-b border-gray-200">
+                          <th className="text-left py-3.5 px-5 text-sm font-bold text-gray-900">
+                            Name
+                          </th>
+                          <th className="text-left py-3.5 px-5 text-sm font-bold text-gray-900">
+                            Date Modified
+                          </th>
+                          <th className="py-3.5 px-5 w-16"></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {files.map((item, index) => (
+                          <motion.tr
+                            key={item.id}
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.3, delay: index * 0.05 }}
+                            className="border-b border-gray-100 hover:bg-gray-50 transition-colors duration-150 cursor-pointer group"
                           >
-                            <X className="w-4 h-4" strokeWidth={3} />
-                          </motion.button>
-
-                          <div className="p-4 flex items-center gap-3">
-                            <motion.div
-                              className="w-12 h-12 bg-gradient-to-br from-gray-100 to-gray-200 rounded-lg flex items-center justify-center flex-shrink-0 shadow-sm"
-                              whileHover={{ rotate: [0, -5, 5, 0], transition: { duration: 0.4 } }}
-                            >
-                              {file.type === 'folder' ? (
-                                <Folder className="w-6 h-6 text-[#FDB022]" strokeWidth={2} />
-                              ) : (
-                                getFileIcon(file.fileType)
-                              )}
-                            </motion.div>
-                            <div className="flex-1 min-w-0">
-                              <h4 className="text-sm font-semibold text-gray-900 truncate">{file.name}</h4>
-                              {file.type === 'file' && file.size && (
-                                <p className="text-xs text-gray-500 mt-0.5">{formatFileSize(file.size)}</p>
-                              )}
-                              {file.type === 'folder' && (
-                                <p className="text-xs text-gray-500 mt-0.5">Folder</p>
-                              )}
-                            </div>
-                          </div>
-                        </motion.div>
-                      ))}
-                    </AnimatePresence>
-                  </motion.div>
+                            <td className="py-3.5 px-5">
+                              <div className="flex items-center gap-3">
+                                {item.type === 'folder' ? (
+                                  <Folder className="w-5 h-5 text-[#FDB022]" strokeWidth={2} />
+                                ) : (
+                                  getFileIcon(item.fileType)
+                                )}
+                                <span className="text-sm font-medium text-gray-900">{item.name}</span>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-5">
+                              <span className="text-sm text-gray-600">
+                                {item.uploadedAt ? new Date(item.uploadedAt).toLocaleDateString('en-US', {
+                                  month: 'long',
+                                  day: 'numeric',
+                                  year: 'numeric'
+                                }) : 'N/A'}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-5 relative">
+                              <motion.button
+                                onClick={(e) => handleDeleteFile(item.id, e)}
+                                className="text-gray-400 hover:text-red-600 transition-colors p-1 opacity-0 group-hover:opacity-100"
+                                whileHover={{ scale: 1.1 }}
+                                whileTap={{ scale: 0.9 }}
+                              >
+                                <X className="w-4 h-4" />
+                              </motion.button>
+                            </td>
+                          </motion.tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </motion.div>
             )}
