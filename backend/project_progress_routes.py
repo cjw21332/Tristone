@@ -103,35 +103,15 @@ def get_project_files_and_progress(project_id):
 def create_progress_entry(project_id):
     """
     Create a new progress entry for a project
-    Expected JSON: {
-        "progress_title": string,
-        "progress_date": string (ISO format or MM/DD/YYYY),
-        "description": string,
-        "photos": [{ "name": string, "size": number, "type": string }]
-    }
+    Expected FormData or JSON:
+    - For FormData: progress_title, progress_date, description, photos[] (files)
+    - For JSON (fallback): progress_title, progress_date, description, photos metadata array
     """
     try:
         if not validate_object_id(project_id):
             return jsonify({
                 'success': False,
                 'message': 'Invalid project ID'
-            }), 400
-
-        data = request.get_json()
-        if not data:
-            return jsonify({
-                'success': False,
-                'message': 'No data provided'
-            }), 400
-
-        # Validate required fields
-        required_fields = ['progress_title', 'progress_date']
-        missing_fields = [field for field in required_fields if field not in data or not data[field]]
-
-        if missing_fields:
-            return jsonify({
-                'success': False,
-                'message': f'Missing required fields: {", ".join(missing_fields)}'
             }), 400
 
         db = get_db_connection()
@@ -146,27 +126,108 @@ def create_progress_entry(project_id):
                 'message': 'Project not found'
             }), 404
 
-        # Process photos metadata (simulated upload)
-        photo_metadata = []
-        if 'photos' in data and isinstance(data['photos'], list):
-            for idx, photo in enumerate(data['photos']):
-                photo_meta = {
-                    'original_name': photo.get('name', f'photo_{idx + 1}.jpg'),
-                    'file_type': photo.get('type', 'image/jpeg'),
-                    'size': photo.get('size', 0),
-                    'storage_path': f'/simulated/storage/{project_id}/progress/{ObjectId()}.jpg',
-                    'uploaded_at': datetime.utcnow()
-                }
-                photo_metadata.append(photo_meta)
+        # Get form data or JSON data
+        if request.method == 'POST':
+            if request.files or request.form:
+                # FormData upload (has actual photo files)
+                progress_title = request.form.get('progress_title', '').strip()
+                progress_date = request.form.get('progress_date', '').strip()
+                description = request.form.get('description', '').strip()
+                
+                # Validate required fields
+                if not progress_title or not progress_date:
+                    return jsonify({
+                        'success': False,
+                        'message': 'Missing required fields: progress_title and progress_date'
+                    }), 400
+
+                # Process actual photo files
+                photo_metadata = []
+                uploaded_files = request.files.getlist('photos')
+                
+                if uploaded_files:
+                    # Create progress entry folder
+                    progress_folder = os.path.join(UPLOAD_FOLDER, project_id, 'progress-entries')
+                    os.makedirs(progress_folder, exist_ok=True)
+                    
+                    for idx, photo_file in enumerate(uploaded_files):
+                        if photo_file and photo_file.filename:
+                            try:
+                                # Read file data
+                                file_data = photo_file.read()
+                                file_size = len(file_data)
+                                
+                                # Create unique filename
+                                file_id = ObjectId()
+                                file_extension = photo_file.filename.split('.')[-1] if '.' in photo_file.filename else 'jpg'
+                                stored_filename = f"{file_id}.{file_extension}"
+                                stored_file_path = os.path.join(progress_folder, stored_filename)
+                                
+                                # Save file to disk
+                                with open(stored_file_path, 'wb') as f:
+                                    f.write(file_data)
+                                
+                                # Calculate file hash
+                                file_hash = hashlib.sha256(file_data).hexdigest()
+                                
+                                # Store metadata
+                                photo_meta = {
+                                    'original_name': photo_file.filename,
+                                    'file_type': photo_file.content_type or 'image/jpeg',
+                                    'size': file_size,
+                                    'storage_path': stored_file_path,
+                                    'file_hash': file_hash,
+                                    'file_id': str(file_id),
+                                    'uploaded_at': datetime.utcnow()
+                                }
+                                photo_metadata.append(photo_meta)
+                            except Exception as e:
+                                print(f"Error saving photo {idx}: {e}")
+                                continue
+            else:
+                # JSON fallback
+                data = request.get_json()
+                if not data:
+                    return jsonify({
+                        'success': False,
+                        'message': 'No data provided'
+                    }), 400
+
+                # Validate required fields
+                required_fields = ['progress_title', 'progress_date']
+                missing_fields = [field for field in required_fields if field not in data or not data[field]]
+
+                if missing_fields:
+                    return jsonify({
+                        'success': False,
+                        'message': f'Missing required fields: {", ".join(missing_fields)}'
+                    }), 400
+
+                progress_title = data['progress_title'].strip()
+                progress_date = data['progress_date'].strip()
+                description = data.get('description', '').strip()
+
+                # Process photos metadata (simulated upload for backward compatibility)
+                photo_metadata = []
+                if 'photos' in data and isinstance(data['photos'], list):
+                    for idx, photo in enumerate(data['photos']):
+                        photo_meta = {
+                            'original_name': photo.get('name', f'photo_{idx + 1}.jpg'),
+                            'file_type': photo.get('type', 'image/jpeg'),
+                            'size': photo.get('size', 0),
+                            'storage_path': f'/simulated/storage/{project_id}/progress/{ObjectId()}.jpg',
+                            'uploaded_at': datetime.utcnow()
+                        }
+                        photo_metadata.append(photo_meta)
 
         # Create progress entry document
         progress_entry = {
             'project_id': project_id,
             'type': 'progress_entry',
-            'name': data['progress_title'].strip(),
-            'progress_title': data['progress_title'].strip(),
-            'progress_date': data['progress_date'],
-            'description': data.get('description', '').strip(),
+            'name': progress_title,
+            'progress_title': progress_title,
+            'progress_date': progress_date,
+            'description': description,
             'photo_metadata': photo_metadata,
             'parent_id': None,  # Progress entries are top-level
             'created_at': datetime.utcnow(),
@@ -623,6 +684,169 @@ def get_progress_entry_details(project_id, entry_id):
         return jsonify({
             'success': False,
             'message': f'An error occurred while fetching progress entry: {str(e)}'
+        }), 500
+
+@progress_bp.route('/projects/<project_id>/progress-entries/<entry_id>/photos/<photo_index>', methods=['DELETE'])
+def delete_progress_entry_photo(project_id, entry_id, photo_index):
+    """
+    Delete a specific photo from a progress entry
+    """
+    try:
+        if not validate_object_id(project_id) or not validate_object_id(entry_id):
+            return jsonify({
+                'success': False,
+                'message': 'Invalid project ID or entry ID'
+            }), 400
+
+        # Convert photo_index to integer
+        try:
+            photo_idx = int(photo_index)
+        except (ValueError, TypeError):
+            return jsonify({
+                'success': False,
+                'message': 'Invalid photo index'
+            }), 400
+
+        db = get_db_connection()
+        project_files_collection = db['project_files']
+
+        # Find the progress entry
+        entry = project_files_collection.find_one({
+            '_id': ObjectId(entry_id),
+            'project_id': project_id,
+            'type': 'progress_entry'
+        })
+
+        if not entry:
+            return jsonify({
+                'success': False,
+                'message': 'Progress entry not found'
+            }), 404
+
+        # Get photo metadata
+        photo_metadata = entry.get('photo_metadata', [])
+        
+        if photo_idx < 0 or photo_idx >= len(photo_metadata):
+            return jsonify({
+                'success': False,
+                'message': 'Photo not found'
+            }), 404
+
+        photo_meta = photo_metadata[photo_idx]
+        storage_path = photo_meta.get('storage_path')
+
+        # Delete the file from disk if it exists
+        if storage_path and os.path.exists(storage_path):
+            try:
+                os.remove(storage_path)
+            except Exception as e:
+                print(f"Warning: Could not delete stored file: {e}")
+
+        # Remove the photo from the metadata array
+        photo_metadata.pop(photo_idx)
+
+        # Update the progress entry in the database
+        result = project_files_collection.update_one(
+            {'_id': ObjectId(entry_id)},
+            {'$set': {
+                'photo_metadata': photo_metadata,
+                'updated_at': datetime.utcnow()
+            }}
+        )
+
+        if result.modified_count > 0:
+            return jsonify({
+                'success': True,
+                'message': 'Photo deleted successfully'
+            }), 200
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Failed to delete photo'
+            }), 400
+
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'An error occurred while deleting photo: {str(e)}'
+        }), 500
+
+@progress_bp.route('/projects/<project_id>/progress-entries/<entry_id>/photos/<photo_index>', methods=['GET'])
+def get_progress_entry_photo(project_id, entry_id, photo_index):
+    """
+    Get a specific photo from a progress entry
+    Returns the actual image file
+    """
+    try:
+        if not validate_object_id(project_id) or not validate_object_id(entry_id):
+            return jsonify({
+                'success': False,
+                'message': 'Invalid project ID or entry ID'
+            }), 400
+
+        # Convert photo_index to integer
+        try:
+            photo_idx = int(photo_index)
+        except (ValueError, TypeError):
+            return jsonify({
+                'success': False,
+                'message': 'Invalid photo index'
+            }), 400
+
+        db = get_db_connection()
+        project_files_collection = db['project_files']
+
+        # Find the progress entry
+        entry = project_files_collection.find_one({
+            '_id': ObjectId(entry_id),
+            'project_id': project_id,
+            'type': 'progress_entry'
+        })
+
+        if not entry:
+            return jsonify({
+                'success': False,
+                'message': 'Progress entry not found'
+            }), 404
+
+        # Get photo metadata
+        photo_metadata = entry.get('photo_metadata', [])
+        
+        if photo_idx < 0 or photo_idx >= len(photo_metadata):
+            return jsonify({
+                'success': False,
+                'message': 'Photo not found'
+            }), 404
+
+        photo_meta = photo_metadata[photo_idx]
+        storage_path = photo_meta.get('storage_path')
+        filename = photo_meta.get('original_name', f'photo_{photo_idx}.jpg')
+        file_type = photo_meta.get('file_type', 'image/jpeg')
+
+        # Check if file exists on disk
+        if storage_path and os.path.exists(storage_path):
+            try:
+                with open(storage_path, 'rb') as f:
+                    content = f.read()
+                
+                return send_file(
+                    BytesIO(content),
+                    mimetype=file_type,
+                    as_attachment=False
+                )
+            except Exception as e:
+                print(f"Error reading photo file: {e}")
+        
+        # Return error if file doesn't exist
+        return jsonify({
+            'success': False,
+            'message': 'Photo file not found on disk'
+        }), 404
+
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'An error occurred while retrieving photo: {str(e)}'
         }), 500
 
 @progress_bp.route('/projects/<project_id>/files/<file_id>/download', methods=['GET'])

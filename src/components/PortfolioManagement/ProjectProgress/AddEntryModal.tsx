@@ -38,14 +38,24 @@ export default function AddEntryModal({ isOpen, onClose, onSubmit }: AddEntryMod
     if (files && photos.length < 2) {
       const remainingSlots = 2 - photos.length;
       const filesToAdd = Array.from(files).slice(0, remainingSlots);
+      let loadedCount = 0;
+      const newPhotos: string[] = new Array(filesToAdd.length);
 
-      const newPhotos: string[] = [];
-      filesToAdd.forEach((file) => {
+      filesToAdd.forEach((file, fileIndex) => {
         const reader = new FileReader();
         reader.onloadend = () => {
-          newPhotos.push(reader.result as string);
-          if (newPhotos.length === filesToAdd.length) {
-            setPhotos((prev) => [...prev, ...newPhotos]);
+          newPhotos[fileIndex] = reader.result as string;
+          loadedCount++;
+          
+          // Only update state once all files are loaded
+          if (loadedCount === filesToAdd.length) {
+            setPhotos((prev) => [...prev, ...newPhotos.filter(p => p)]);
+          }
+        };
+        reader.onerror = () => {
+          loadedCount++;
+          if (loadedCount === filesToAdd.length) {
+            setPhotos((prev) => [...prev, ...newPhotos.filter(p => p)]);
           }
         };
         reader.readAsDataURL(file);

@@ -7,6 +7,7 @@ interface EditExpenseModalProps {
   onClose: () => void;
   onSubmit: (updatedData: ExpenseFormData) => void;
   initialData: ExpenseFormData;
+  projects?: string[];
 }
 
 export interface ExpenseFormData {
@@ -16,6 +17,7 @@ export interface ExpenseFormData {
   category: string;
   material: string;
   quantity: string;
+  unit: string;
   unitCost: string;
 }
 
@@ -38,7 +40,7 @@ const CATEGORIES = [
   'Payroll'
 ];
 
-export default function EditExpenseModal({ isOpen, onClose, onSubmit, initialData }: EditExpenseModalProps) {
+export default function EditExpenseModal({ isOpen, onClose, onSubmit, initialData, projects = [] }: EditExpenseModalProps) {
   const [formData, setFormData] = useState<ExpenseFormData>(initialData);
 
   useEffect(() => {
@@ -100,10 +102,9 @@ export default function EditExpenseModal({ isOpen, onClose, onSubmit, initialDat
                         className="w-full px-3 py-2 border-2 border-[#FA5426] rounded focus:outline-none focus:ring-0 focus:border-[#FA5426] text-sm text-gray-700 appearance-none bg-white pr-10"
                         required
                       >
-                        <option value="Condominium 1">Condominium 1</option>
-                        <option value="Metro Office Renovation">Metro Office Renovation</option>
-                        <option value="Apartment Renovation">Apartment Renovation</option>
-                        <option value="Residential Complex">Residential Complex</option>
+                        {projects.filter(p => p !== 'Select Project').map(project => (
+                          <option key={project} value={project}>{project}</option>
+                        ))}
                       </select>
                       <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
                     </div>
@@ -182,7 +183,8 @@ export default function EditExpenseModal({ isOpen, onClose, onSubmit, initialDat
                       Quantity
                     </label>
                     <input
-                      type="text"
+                      type="number"
+                      step="0.01"
                       value={formData.quantity}
                       onChange={(e) => handleChange('quantity', e.target.value)}
                       className="w-full px-3 py-2 border-2 border-[#FA5426] rounded focus:outline-none focus:ring-0 focus:border-[#FA5426] text-sm text-gray-700"
@@ -192,14 +194,43 @@ export default function EditExpenseModal({ isOpen, onClose, onSubmit, initialDat
 
                   <div>
                     <label className="block text-sm font-semibold text-gray-900 mb-1.5">
-                      Unit Cost (₱)
+                      Unit
                     </label>
                     <input
                       type="text"
+                      value={formData.unit}
+                      onChange={(e) => handleChange('unit', e.target.value)}
+                      className="w-full px-3 py-2 border-2 border-[#FA5426] rounded focus:outline-none focus:ring-0 focus:border-[#FA5426] text-sm text-gray-700"
+                      placeholder="e.g., bags, gallons, tons"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-900 mb-1.5">
+                      Unit Cost (₱)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
                       value={formData.unitCost}
                       onChange={(e) => handleChange('unitCost', e.target.value)}
                       className="w-full px-3 py-2 border-2 border-[#FA5426] rounded focus:outline-none focus:ring-0 focus:border-[#FA5426] text-sm text-gray-700"
                       required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-900 mb-1.5">
+                      Total (₱)
+                    </label>
+                    <input
+                      type="text"
+                      value={(parseFloat(formData.quantity || '0') * parseFloat(formData.unitCost || '0')).toFixed(2)}
+                      readOnly
+                      className="w-full px-3 py-2 border-2 border-[#FA5426] rounded bg-gray-100 text-sm text-gray-700 cursor-not-allowed"
                     />
                   </div>
                 </div>

@@ -6,7 +6,7 @@ import Sidebar from '../components/Layout/Sidebar';
 import NewProjectModal, { ProjectFormData } from '../components/ProjectCosts/NewProjectModal';
 
 interface CostEntry {
-  id: string;
+  _id: string;
   projectName: string;
   date: string;
   type: string;
@@ -16,97 +16,91 @@ interface CostEntry {
   status: 'Approved' | 'Pending' | 'Rejected';
 }
 
-const mockData: CostEntry[] = [
-  {
-    id: '1',
-    projectName: 'Condominium 1',
-    date: 'Oct. 15, 2025',
-    type: 'Materials',
-    category: 'Civil Works',
-    quantityHours: '500 bags',
-    amount: 245000.00,
-    status: 'Approved'
-  },
-  {
-    id: '2',
-    projectName: 'Metro Office Renovation',
-    date: 'Oct. 18, 2025',
-    type: 'Equipment',
-    category: 'Tools & Equipment',
-    quantityHours: '5 days',
-    amount: 175500.00,
-    status: 'Pending'
-  },
-  {
-    id: '3',
-    projectName: 'Apartment Renovation',
-    date: 'Oct. 20, 2025',
-    type: 'Materials',
-    category: 'Painting',
-    quantityHours: '250 gallons',
-    amount: 87500.00,
-    status: 'Rejected'
-  },
-  {
-    id: '4',
-    projectName: 'Condominium 1',
-    date: 'Oct. 21, 2025',
-    type: 'Materials',
-    category: 'Structural Steel work',
-    quantityHours: '12 tons',
-    amount: 468000.00,
-    status: 'Pending'
-  },
-  {
-    id: '5',
-    projectName: 'Residential Complex',
-    date: 'Oct. 22, 2025',
-    type: 'Subcontractor',
-    category: 'Electrical',
-    quantityHours: '1 project',
-    amount: 295000.00,
-    status: 'Approved'
-  },
-  {
-    id: '6',
-    projectName: 'Apartment Renovation',
-    date: 'Oct. 23, 2025',
-    type: 'Materials',
-    category: 'Painting',
-    quantityHours: '250 gallons',
-    amount: 87500.00,
-    status: 'Rejected'
-  },
-  {
-    id: '7',
-    projectName: 'Condominium 1',
-    date: 'Oct. 24, 2025',
-    type: 'Materials',
-    category: 'Structural Steel work',
-    quantityHours: '12 tons',
-    amount: 468000.00,
-    status: 'Pending'
-  },
-  {
-    id: '8',
-    projectName: 'Residential Complex',
-    date: 'Oct. 25, 2025',
-    type: 'Subcontractor',
-    category: 'Electrical',
-    quantityHours: '1 project',
-    amount: 295000.00,
-    status: 'Approved'
-  }
-];
-
 export default function ProjectCostsReceipts() {
   const navigate = useNavigate();
   const [selectProject, setSelectProject] = useState('All Projects');
   const [dataRange, setDataRange] = useState('All Time');
   const [category, setCategory] = useState('All Categories');
   const [showExportDropdown, setShowExportDropdown] = useState(false);
-  const [entries, setEntries] = useState<CostEntry[]>(mockData);
+  const [entries, setEntries] = useState<CostEntry[]>([]);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [projects, setProjects] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+
+  // Fetch projects from Portfolio Management backend
+  useEffect(() => {
+    const fetchProjects = async () => {
+      try {
+        const response = await fetch('http://localhost:5000/api/projects');
+        if (!response.ok) {
+          throw new Error(`Failed to fetch projects: ${response.status}`);
+        }
+
+        const projectsData = await response.json();
+
+        if (Array.isArray(projectsData)) {
+          // Extract project names from Portfolio Management
+          const projectNames = projectsData.map((project: any) => project.projectName);
+          setProjects(['All Projects', ...projectNames]);
+        }
+      } catch (err) {
+        console.error('Error fetching projects from Portfolio Management:', err);
+        setProjects(['All Projects']);
+      }
+    };
+
+    fetchProjects();
+  }, []);
+
+  // Fetch project costs from backend
+  useEffect(() => {
+    const fetchProjectCosts = async () => {
+      setIsLoading(true);
+      try {
+        const response = await fetch('http://localhost:5000/api/project-costs');
+        if (!response.ok) {
+          throw new Error(`Failed to fetch project costs: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (data.success && Array.isArray(data.items)) {
+          // Transform backend data to match frontend format
+          const costs: CostEntry[] = data.items.map((item: any) => ({
+            _id: item._id,
+            projectName: item.project_name,
+            date: new Date(item.date).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric'
+            }),
+            type: item.type,
+            category: item.category,
+            quantityHours: `${item.quantity} ${item.unit}`,
+            amount: item.total,
+            status: item.status
+          }));
+
+          setEntries(costs);
+
+          // Extract unique categories from costs
+          const uniqueCategories = [...new Set(costs.map(c => c.category))];
+          
+          setCategories(['All Categories', ...uniqueCategories]);
+        }
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : 'Failed to fetch project costs';
+        console.error('Error fetching project costs:', err);
+        // Keep empty array if fetch fails
+        setEntries([]);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchProjectCosts();
+  }, []);
 
   const filteredEntries = useMemo(() => {
     return entries.filter(entry => {
@@ -136,11 +130,6 @@ export default function ProjectCostsReceipts() {
 
   const totalExpenses = filteredEntries.reduce((sum, entry) => sum + entry.amount, 0);
 
-  useEffect(() => {
-    console.log('Filters applied:', { selectProject, dataRange, category });
-    console.log('Filtered entries:', filteredEntries.length);
-  }, [selectProject, dataRange, category, filteredEntries]);
-
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'Approved':
@@ -158,24 +147,78 @@ export default function ProjectCostsReceipts() {
     setIsNewProjectModalOpen(true);
   };
 
-  const handleNewProjectSubmit = (projectData: ProjectFormData) => {
-    const newEntry: CostEntry = {
-      id: String(entries.length + 1),
-      projectName: projectData.projectNameId,
-      date: new Date(projectData.date).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric'
-      }),
-      type: projectData.typeOfExpense,
-      category: projectData.category,
-      quantityHours: `${projectData.quantity} ${projectData.unit}`,
-      amount: parseFloat(projectData.total.replace('₱', '').replace(',', '')),
-      status: 'Pending'
-    };
+  const handleNewProjectSubmit = async (projectData: ProjectFormData) => {
+    try {
+      // Calculate total from quantity and unit cost
+      const qty = parseFloat(projectData.quantity) || 0;
+      const cost = parseFloat(projectData.unitCost) || 0;
+      const total = qty * cost;
 
-    setEntries(prev => [...prev, newEntry]);
-    setIsNewProjectModalOpen(false);
+      const response = await fetch('http://localhost:5000/api/project-costs', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          project_name: projectData.projectNameId,
+          date: projectData.date,
+          type: projectData.typeOfExpense,
+          category: projectData.category,
+          quantity: parseFloat(projectData.quantity),
+          unit: projectData.unit,
+          unit_cost: parseFloat(projectData.unitCost),
+          total: total,
+          status: 'Pending',
+          receipts: projectData.receipts.map(file => ({
+            name: file.name,
+            size: file.size,
+            type: file.type
+          }))
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to create project cost: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        // Add new entry to the list
+        const newEntry: CostEntry = {
+          _id: data.cost_id,
+          projectName: projectData.projectNameId,
+          date: new Date(projectData.date).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric'
+          }),
+          type: projectData.typeOfExpense,
+          category: projectData.category,
+          quantityHours: `${projectData.quantity} ${projectData.unit}`,
+          amount: total,
+          status: 'Pending'
+        };
+
+        setEntries(prev => [newEntry, ...prev]);
+
+        // Update unique projects and categories
+        if (!projects.includes(projectData.projectNameId)) {
+          setProjects(prev => [...prev, projectData.projectNameId]);
+        }
+        if (!categories.includes(projectData.category)) {
+          setCategories(prev => [...prev, projectData.category]);
+        }
+
+        setIsNewProjectModalOpen(false);
+      } else {
+        throw new Error(data.message || 'Failed to create project cost');
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to create project cost';
+      alert(`Error: ${errorMessage}`);
+      console.error('Error creating project cost:', err);
+    }
   };
 
   const handleViewSummary = () => {
@@ -214,7 +257,7 @@ export default function ProjectCostsReceipts() {
     <div className="flex h-screen bg-gray-50 overflow-hidden">
       <Sidebar activePage="costs" />
 
-      <div className="flex-1 ml-[230px] overflow-auto">
+      <div className="flex-1 ml-[280px] overflow-auto">
         <div className="p-8">
           <motion.div
             initial={{ opacity: 0, y: -20 }}
@@ -232,11 +275,9 @@ export default function ProjectCostsReceipts() {
                     onChange={(e) => setSelectProject(e.target.value)}
                     className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[180px]"
                   >
-                    <option value="All Projects">All Projects</option>
-                    <option value="Condominium 1">Condominium 1</option>
-                    <option value="Metro Office Renovation">Metro Office Renovation</option>
-                    <option value="Apartment Renovation">Apartment Renovation</option>
-                    <option value="Residential Complex">Residential Complex</option>
+                    {projects.map(project => (
+                      <option key={project} value={project}>{project}</option>
+                    ))}
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
                 </div>
@@ -261,12 +302,9 @@ export default function ProjectCostsReceipts() {
                     onChange={(e) => setCategory(e.target.value)}
                     className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[180px]"
                   >
-                    <option value="All Categories">All Categories</option>
-                    <option value="Civil Works">Civil Works</option>
-                    <option value="Tools & Equipment">Tools & Equipment</option>
-                    <option value="Painting">Painting</option>
-                    <option value="Structural Steel work">Structural Steel work</option>
-                    <option value="Electrical">Electrical</option>
+                    {categories.map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
                 </div>
@@ -275,7 +313,7 @@ export default function ProjectCostsReceipts() {
               <div className="flex items-center gap-3">
                 <motion.button
                   onClick={handleNewProject}
-                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200 flex items-center gap-2"
+                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-6 py-2.5 font-bold text-sm shadow-md transition-all duration-200 flex items-center gap-2 whitespace-nowrap"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                 >
@@ -285,7 +323,7 @@ export default function ProjectCostsReceipts() {
 
                 <motion.button
                   onClick={handleViewSummary}
-                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
+                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-6 py-2.5 font-bold text-sm shadow-md transition-all duration-200 whitespace-nowrap"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                 >
@@ -295,7 +333,7 @@ export default function ProjectCostsReceipts() {
                 <div className="relative">
                   <motion.button
                     onClick={() => setShowExportDropdown(!showExportDropdown)}
-                    className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
+                    className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-6 py-2.5 font-bold text-sm shadow-md transition-all duration-200 whitespace-nowrap"
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                   >
@@ -361,7 +399,16 @@ export default function ProjectCostsReceipts() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredEntries.length === 0 ? (
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          <div className="animate-spin h-4 w-4 border-2 border-[#FA5426] border-t-transparent rounded-full"></div>
+                          <span className="text-sm text-gray-600">Loading project costs...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : filteredEntries.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-8 text-center">
                         <p className="text-gray-500 text-sm">No entries found matching the selected filters.</p>
@@ -369,45 +416,46 @@ export default function ProjectCostsReceipts() {
                     </tr>
                   ) : (
                     filteredEntries.map((entry, index) => (
-                    <motion.tr
-                      key={entry.id}
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.3, delay: 0.2 + index * 0.05 }}
-                      onClick={() => handleRowClick(entry)}
-                      className="border-b border-gray-100 hover:bg-gray-50 transition-colors duration-150 cursor-pointer"
-                    >
-                      <td className="py-4 px-6">
-                        <span className="text-sm text-gray-900 hover:text-[#FA5426] transition-colors">{entry.projectName}</span>
-                      </td>
-                      <td className="py-4 px-6">
-                        <span className="text-sm text-gray-900">{entry.date}</span>
-                      </td>
-                      <td className="py-4 px-6">
-                        <span className="text-sm text-gray-900">{entry.type}</span>
-                      </td>
-                      <td className="py-4 px-6">
-                        <span className="text-sm text-gray-900">{entry.category}</span>
-                      </td>
-                      <td className="py-4 px-6">
-                        <span className="text-sm text-gray-900">{entry.quantityHours}</span>
-                      </td>
-                      <td className="py-4 px-6">
-                        <span className="text-sm font-semibold text-gray-900">
-                          ₱{entry.amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
-                      </td>
-                      <td className="py-4 px-6">
-                        <span
-                          className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold ${getStatusColor(
-                            entry.status
-                          )}`}
-                        >
-                          {entry.status}
-                        </span>
-                      </td>
-                    </motion.tr>
-                  )))}
+                      <motion.tr
+                        key={entry._id}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.3, delay: 0.2 + index * 0.05 }}
+                        onClick={() => handleRowClick(entry)}
+                        className="border-b border-gray-100 hover:bg-gray-50 transition-colors duration-150 cursor-pointer"
+                      >
+                        <td className="py-4 px-6">
+                          <span className="text-sm text-gray-900 hover:text-[#FA5426] transition-colors">{entry.projectName}</span>
+                        </td>
+                        <td className="py-4 px-6">
+                          <span className="text-sm text-gray-900">{entry.date}</span>
+                        </td>
+                        <td className="py-4 px-6">
+                          <span className="text-sm text-gray-900">{entry.type}</span>
+                        </td>
+                        <td className="py-4 px-6">
+                          <span className="text-sm text-gray-900">{entry.category}</span>
+                        </td>
+                        <td className="py-4 px-6">
+                          <span className="text-sm text-gray-900">{entry.quantityHours}</span>
+                        </td>
+                        <td className="py-4 px-6">
+                          <span className="text-sm font-semibold text-gray-900">
+                            ₱{entry.amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </td>
+                        <td className="py-4 px-6">
+                          <span
+                            className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold ${getStatusColor(
+                              entry.status
+                            )}`}
+                          >
+                            {entry.status}
+                          </span>
+                        </td>
+                      </motion.tr>
+                    ))
+                  )}
                 </tbody>
                 <tfoot>
                   <tr className="bg-blue-50 border-t-2 border-gray-200">
@@ -438,6 +486,7 @@ export default function ProjectCostsReceipts() {
         isOpen={isNewProjectModalOpen}
         onClose={() => setIsNewProjectModalOpen(false)}
         onSubmit={handleNewProjectSubmit}
+        projects={projects}
       />
     </div>
   );

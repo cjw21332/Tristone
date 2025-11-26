@@ -202,26 +202,33 @@ export default function ProjectProgress() {
     if (!projectId) return;
 
     try {
-      // Convert photos from base64 data URLs to metadata
-      const photoMetadata = photos.map((photo, index) => ({
-        name: `photo_${index + 1}.jpg`,
-        size: photo.length,
-        type: 'image/jpeg'
-      }));
+      // Convert base64 photos to FormData
+      const formData = new FormData();
+      formData.append('progress_title', title);
+      formData.append('progress_date', date);
+      formData.append('description', description);
+
+      // Convert base64 data URLs to blobs and append to FormData
+      for (let i = 0; i < photos.length; i++) {
+        const base64Data = photos[i];
+        
+        // Convert base64 to blob
+        const byteString = atob(base64Data.split(',')[1]);
+        const ab = new ArrayBuffer(byteString.length);
+        const view = new Uint8Array(ab);
+        for (let j = 0; j < byteString.length; j++) {
+          view[j] = byteString.charCodeAt(j);
+        }
+        const blob = new Blob([ab], { type: 'image/jpeg' });
+        
+        formData.append('photos', blob, `photo_${i + 1}.jpg`);
+      }
 
       const response = await fetch(
         `http://localhost:5000/api/projects/${projectId}/progress-entries`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            progress_title: title,
-            progress_date: date,
-            description: description,
-            photos: photoMetadata
-          })
+          body: formData
         }
       );
 
@@ -345,13 +352,14 @@ export default function ProjectProgress() {
         entry: {
           id: report.id,
           projectName: project.title,
+          projectId: projectId,
           progressTitle: report.name,
           date: new Date(report.dateModified).toISOString().split('T')[0],
           description: report.description || 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisl ut aliquip ex ea commodo consequat.',
           images: report.photos?.map((photo, index) => ({
             id: String(index + 1),
-            name: 'Progress.png',
-            url: photo
+            name: `photo_${index + 1}.jpg`,
+            url: `/api/projects/${projectId}/progress-entries/${report.id}/photos/${index}`
           })) || [
             { id: '1', name: 'Progress.png', url: '' },
             { id: '2', name: 'Progress.png', url: '' }
@@ -655,7 +663,7 @@ export default function ProjectProgress() {
     <div className="flex h-screen bg-gray-50 overflow-hidden">
       <Sidebar activePage="portfolio" />
 
-      <div className="flex-1 ml-[230px] overflow-hidden flex flex-col">
+      <div className="flex-1 ml-[280px] overflow-hidden flex flex-col">
         <div className="p-6 pb-4 flex items-center justify-between">
           <motion.div
             initial={{ opacity: 0, y: -20 }}

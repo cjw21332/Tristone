@@ -1,71 +1,245 @@
-import { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Trash2, Edit2 } from 'lucide-react';
 import Sidebar from '../../components/Layout/Sidebar';
+import AddInventoryModal, { InventoryFormData } from '../../components/InventoryMaterials/AddInventoryModal';
+import EditInventoryModal, { EditInventoryFormData, InventoryItem } from '../../components/InventoryMaterials/EditInventoryModal';
 
-interface InventoryItem {
-  id: string;
-  itemCode: string;
-  itemDescription: string;
+interface InventoryItemData {
+  _id: string;
+  item_code: string;
+  item_description: string;
   category: string;
   unit: string;
-  beginningQuantity: number;
-  materialsIn: number;
-  materialsOut: number;
-  endingQuantity: number;
-  unitCost: number;
-  totalAmount: number;
-  projectName: string;
-  remarks: string;
+  quantity_on_hand: number;
+  beginning_quantity: number;
+  materials_in: number;
+  materials_out: number;
+  unit_cost: number;
+  total_amount: number;
+  project_name: string;
+  project_id?: string;
+  supplier?: string;
+  remarks?: string;
 }
 
-const mockInventoryData: InventoryItem[] = [
-  {
-    id: '1',
-    itemCode: 'S00005',
-    itemDescription: 'Steel Beams',
-    category: 'Steel',
-    unit: 'PC',
-    beginningQuantity: 15,
-    materialsIn: 5,
-    materialsOut: 10,
-    endingQuantity: 15,
-    unitCost: 2500.00,
-    totalAmount: 37500.00,
-    projectName: 'Office Renovation',
-    remarks: 'Buffer'
-  },
-  {
-    id: '2',
-    itemCode: 'W00003',
-    itemDescription: 'Wiring',
-    category: 'Electrical',
-    unit: 'M',
-    beginningQuantity: 300,
-    materialsIn: 150,
-    materialsOut: 200,
-    endingQuantity: 300,
-    unitCost: 45.00,
-    totalAmount: 13500.00,
-    projectName: 'Warehouse Expansion',
-    remarks: 'Buffrtical installation'
+// Alias properties for backward compatibility in JSX
+type DisplayInventoryItem = InventoryItemData & {
+  itemCode: string;
+  itemDescription: string;
+};
+
+const transformInventoryItem = (item: InventoryItemData): DisplayInventoryItem => ({
+  ...item,
+  itemCode: item.item_code,
+  itemDescription: item.item_description
+});
+
+const formatCurrency = (value: number): string => {
+  if (value >= 1000000) {
+    return `₱${(value / 1000000).toFixed(2)}M`;
+  } else if (value >= 1000) {
+    return `₱${(value / 1000).toFixed(2)}K`;
+  } else {
+    return `₱${value.toFixed(2)}`;
   }
-];
+};
 
 export default function InventoryMaterials() {
-  const [inventoryItems] = useState<InventoryItem[]>(mockInventoryData);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItemData[]>([]);
   const [activeTab, setActiveTab] = useState<'beginning' | 'inout' | 'ending' | 'total'>('beginning');
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [filterCategory, setFilterCategory] = useState('All Categories');
+  const [filterProject, setFilterProject] = useState('All Projects');
+  const [projects, setProjects] = useState<string[]>(['All Projects']);
+  const [categories, setCategories] = useState<string[]>(['All Categories']);
+  const [showAddDropdown, setShowAddDropdown] = useState(false);
+  const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
+  const [showProjectDropdown, setShowProjectDropdown] = useState(false);
 
-  const totalItems = 156;
-  const totalValue = 2400000;
-  const lowStock = 8;
-  const outOfStock = 3;
+  // Fetch projects
+  useEffect(() => {
+    const fetchProjects = async () => {
+      try {
+        const response = await fetch('http://localhost:5000/api/projects');
+        if (response.ok) {
+          const projectsData = await response.json();
+          if (Array.isArray(projectsData)) {
+            const projectNames = projectsData.map((p: any) => p.projectName);
+            setProjects(['All Projects', ...projectNames]);
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching projects:', err);
+      }
+    };
+
+    fetchProjects();
+  }, []);
+
+  // Fetch inventory items
+  useEffect(() => {
+    const fetchInventory = async () => {
+      setIsLoading(true);
+      try {
+        const response = await fetch('http://localhost:5000/api/inventory');
+        if (response.ok) {
+          const data = await response.json();
+          if (data.success && Array.isArray(data.items)) {
+            setInventoryItems(data.items);
+
+            // Extract unique categories
+            const uniqueCategories = [...new Set(data.items.map((item: any) => item.category))];
+            setCategories(['All Categories', ...uniqueCategories]);
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching inventory:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchInventory();
+  }, []);
+
+  const filteredItems = useMemo(() => {
+    return inventoryItems.filter(item => {
+      const categoryMatch = filterCategory === 'All Categories' || item.category === filterCategory;
+      const projectMatch = filterProject === 'All Projects' || item.project_name === filterProject;
+      return categoryMatch && projectMatch;
+    });
+  }, [inventoryItems, filterCategory, filterProject]);
+
+  const totalItems = filteredItems.length;
+  const totalValue = filteredItems.reduce((sum, item) => sum + item.total_amount, 0);
+  const lowStock = filteredItems.filter(item => item.quantity_on_hand <= 10).length;
+  const outOfStock = filteredItems.filter(item => item.quantity_on_hand === 0).length;
+
+  const handleAddItem = async (formData: InventoryFormData) => {
+    try {
+      const response = await fetch('http://localhost:5000/api/inventory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          item_code: formData.itemCode,
+          item_description: formData.itemDescription,
+          category: formData.category,
+          unit: formData.unit,
+          unit_cost: parseFloat(formData.unitCost),
+          quantity_on_hand: parseFloat(formData.quantityOnHand),
+          reorder_level: parseFloat(formData.reorderLevel),
+          project_name: formData.projectName,
+          supplier: formData.supplier,
+          remarks: formData.remarks
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) {
+          // Refresh inventory
+          const response = await fetch('http://localhost:5000/api/inventory');
+          if (response.ok) {
+            const updatedData = await response.json();
+            if (updatedData.success) {
+              setInventoryItems(updatedData.items);
+              setIsAddModalOpen(false);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Error adding inventory item:', err);
+      alert('Failed to add inventory item');
+    }
+  };
+
+  const handleEditItem = (item: InventoryItemData) => {
+    setSelectedItem({
+      _id: item._id,
+      itemCode: item.item_code,
+      itemDescription: item.item_description,
+      category: item.category,
+      unit: item.unit,
+      unitCost: item.unit_cost,
+      quantityOnHand: item.quantity_on_hand,
+      reorderLevel: 0, // Will be populated from backend
+      projectName: item.project_name,
+      supplier: item.supplier,
+      remarks: item.remarks
+    });
+    setIsEditModalOpen(true);
+  };
+
+  const handleUpdateItem = async (formData: EditInventoryFormData) => {
+    if (!selectedItem) return;
+
+    try {
+      const response = await fetch(`http://localhost:5000/api/inventory/${selectedItem._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          item_description: formData.itemDescription,
+          category: formData.category,
+          unit: formData.unit,
+          unit_cost: parseFloat(formData.unitCost),
+          quantity_on_hand: parseFloat(formData.quantityOnHand),
+          reorder_level: parseFloat(formData.reorderLevel),
+          supplier: formData.supplier,
+          remarks: formData.remarks
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) {
+          // Refresh inventory
+          const response = await fetch('http://localhost:5000/api/inventory');
+          if (response.ok) {
+            const updatedData = await response.json();
+            if (updatedData.success) {
+              setInventoryItems(updatedData.items);
+              setIsEditModalOpen(false);
+              setSelectedItem(null);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Error updating inventory item:', err);
+      alert('Failed to update inventory item');
+    }
+  };
+
+  const handleDeleteItem = async (itemId: string) => {
+    if (!confirm('Are you sure you want to delete this inventory item?')) return;
+
+    try {
+      const response = await fetch(`http://localhost:5000/api/inventory/${itemId}`, {
+        method: 'DELETE'
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) {
+          setInventoryItems(inventoryItems.filter(item => item._id !== itemId));
+        }
+      }
+    } catch (err) {
+      console.error('Error deleting inventory item:', err);
+      alert('Failed to delete inventory item');
+    }
+  };
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden">
       <Sidebar activePage="inventory" />
 
-      <div className="flex-1 ml-[230px] overflow-auto">
+      <div className="flex-1 ml-[280px] overflow-auto">
         <div className="p-8">
           <motion.div
             initial={{ opacity: 0, y: -20 }}
@@ -94,7 +268,7 @@ export default function InventoryMaterials() {
               >
                 <p className="text-xs text-gray-600 mb-2">Total Value</p>
                 <p className="text-3xl font-bold text-gray-900">
-                  ₱{(totalValue / 1000000).toFixed(1)}M
+                  {formatCurrency(totalValue)}
                 </p>
               </motion.div>
 
@@ -105,7 +279,7 @@ export default function InventoryMaterials() {
                 className="bg-white rounded-lg border-2 border-gray-200 p-5"
               >
                 <p className="text-xs text-gray-600 mb-2">Low Stock</p>
-                <p className="text-3xl font-bold text-gray-900">{lowStock}</p>
+                <p className="text-3xl font-bold text-yellow-600">{lowStock}</p>
               </motion.div>
 
               <motion.div
@@ -115,8 +289,86 @@ export default function InventoryMaterials() {
                 className="bg-white rounded-lg border-2 border-gray-200 p-5"
               >
                 <p className="text-xs text-gray-600 mb-2">Out of Stock</p>
-                <p className="text-3xl font-bold text-gray-900">{outOfStock}</p>
+                <p className="text-3xl font-bold text-red-600">{outOfStock}</p>
               </motion.div>
+            </div>
+
+            {/* Filters and Actions */}
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center gap-3">
+                {/* Category Filter */}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}
+                    className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] transition-all flex items-center gap-2"
+                  >
+                    {filterCategory}
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+                  {showCategoryDropdown && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="absolute top-full left-0 mt-2 bg-white border border-gray-200 rounded-lg shadow-lg z-10 min-w-[200px]"
+                    >
+                      {categories.map(cat => (
+                        <button
+                          key={cat}
+                          onClick={() => {
+                            setFilterCategory(cat);
+                            setShowCategoryDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2.5 hover:bg-gray-100 transition-colors text-sm"
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </motion.div>
+                  )}
+                </div>
+
+                {/* Project Filter */}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowProjectDropdown(!showProjectDropdown)}
+                    className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] transition-all flex items-center gap-2"
+                  >
+                    {filterProject}
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+                  {showProjectDropdown && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="absolute top-full left-0 mt-2 bg-white border border-gray-200 rounded-lg shadow-lg z-10 min-w-[200px] max-h-48 overflow-y-auto"
+                    >
+                      {projects.map(proj => (
+                        <button
+                          key={proj}
+                          onClick={() => {
+                            setFilterProject(proj);
+                            setShowProjectDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2.5 hover:bg-gray-100 transition-colors text-sm"
+                        >
+                          {proj}
+                        </button>
+                      ))}
+                    </motion.div>
+                  )}
+                </div>
+              </div>
+
+              {/* Add Button */}
+              <motion.button
+                onClick={() => setIsAddModalOpen(true)}
+                className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-6 py-2.5 font-bold text-sm shadow-md transition-all flex items-center gap-2"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                <span className="text-lg">+</span>
+                Add Item
+              </motion.button>
             </div>
           </motion.div>
 
@@ -233,29 +485,43 @@ export default function InventoryMaterials() {
                     <th className="text-center py-4 px-6 text-sm font-bold text-gray-900">
                       Remarks
                     </th>
+                    <th className="text-center py-4 px-6 text-sm font-bold text-gray-900">
+                      Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {inventoryItems.length === 0 ? (
+                  {isLoading ? (
                     <tr>
-                      <td colSpan={activeTab === 'inout' ? 8 : activeTab === 'ending' ? 8 : activeTab === 'total' ? 8 : 7} className="py-8 text-center">
+                      <td colSpan={10} className="py-8 text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          <div className="animate-spin h-4 w-4 border-2 border-[#FA5426] border-t-transparent rounded-full"></div>
+                          <span className="text-sm text-gray-600">Loading inventory...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : filteredItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="py-8 text-center">
                         <p className="text-gray-500 text-sm">No inventory items found.</p>
                       </td>
                     </tr>
                   ) : (
-                    inventoryItems.map((item, index) => (
+                    filteredItems.map((item, index) => {
+                      const displayItem = transformInventoryItem(item);
+                      return (
                       <motion.tr
-                        key={item.id}
+                        key={item._id}
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.3, delay: 0.4 + index * 0.05 }}
                         className="border-b border-gray-100 hover:bg-gray-50 transition-colors duration-150"
                       >
                         <td className="py-4 px-6 text-center">
-                          <span className="text-sm text-gray-900">{item.itemCode}</span>
+                          <span className="text-sm text-gray-900 font-medium">{displayItem.itemCode}</span>
                         </td>
                         <td className="py-4 px-6 text-center">
-                          <span className="text-sm text-gray-900">{item.itemDescription}</span>
+                          <span className="text-sm text-gray-900">{displayItem.itemDescription}</span>
                         </td>
                         <td className="py-4 px-6 text-center">
                           <span className="text-sm text-gray-900">{item.category}</span>
@@ -265,27 +531,27 @@ export default function InventoryMaterials() {
                         </td>
                         {activeTab === 'beginning' && (
                           <td className="py-4 px-6 text-center">
-                            <span className="text-sm text-gray-900">{item.beginningQuantity}</span>
+                            <span className="text-sm text-gray-900">{item.beginning_quantity}</span>
                           </td>
                         )}
                         {activeTab === 'inout' && (
                           <>
                             <td className="py-4 px-6 text-center">
-                              <span className="text-sm text-gray-900">{item.materialsIn}</span>
+                              <span className="text-sm text-green-600 font-medium">+{item.materials_in}</span>
                             </td>
                             <td className="py-4 px-6 text-center">
-                              <span className="text-sm text-gray-900">{item.materialsOut}</span>
+                              <span className="text-sm text-red-600 font-medium">-{item.materials_out}</span>
                             </td>
                           </>
                         )}
                         {activeTab === 'ending' && (
                           <>
                             <td className="py-4 px-6 text-center">
-                              <span className="text-sm text-gray-900">{item.endingQuantity}</span>
+                              <span className="text-sm text-gray-900">{item.quantity_on_hand}</span>
                             </td>
                             <td className="py-4 px-6 text-center">
                               <span className="text-sm text-gray-900">
-                                ₱{item.unitCost.toLocaleString('en-PH', {
+                                ₱{item.unit_cost.toLocaleString('en-PH', {
                                   minimumFractionDigits: 2,
                                   maximumFractionDigits: 2
                                 })}
@@ -296,11 +562,11 @@ export default function InventoryMaterials() {
                         {activeTab === 'total' && (
                           <>
                             <td className="py-4 px-6 text-center">
-                              <span className="text-sm text-gray-900">{item.endingQuantity}</span>
+                              <span className="text-sm text-gray-900">{item.quantity_on_hand}</span>
                             </td>
                             <td className="py-4 px-6 text-center">
                               <span className="text-sm text-gray-900">
-                                ₱{item.unitCost.toLocaleString('en-PH', {
+                                ₱{item.unit_cost.toLocaleString('en-PH', {
                                   minimumFractionDigits: 2,
                                   maximumFractionDigits: 2
                                 })}
@@ -308,7 +574,7 @@ export default function InventoryMaterials() {
                             </td>
                             <td className="py-4 px-6 text-center">
                               <span className="text-sm font-semibold text-gray-900">
-                                ₱{item.totalAmount.toLocaleString('en-PH', {
+                                ₱{item.total_amount.toLocaleString('en-PH', {
                                   minimumFractionDigits: 2,
                                   maximumFractionDigits: 2
                                 })}
@@ -318,14 +584,37 @@ export default function InventoryMaterials() {
                         )}
                         {activeTab !== 'total' && (
                           <td className="py-4 px-6 text-center">
-                            <span className="text-sm text-gray-900">{item.projectName}</span>
+                            <span className="text-sm text-gray-900">{item.project_name}</span>
                           </td>
                         )}
                         <td className="py-4 px-6 text-center">
-                          <span className="text-sm text-gray-900">{item.remarks}</span>
+                          <span className="text-sm text-gray-600">{item.remarks || '-'}</span>
+                        </td>
+                        <td className="py-4 px-6 text-center">
+                          <div className="flex items-center justify-center gap-2">
+                            <motion.button
+                              onClick={() => handleEditItem(item)}
+                              className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                              whileHover={{ scale: 1.1 }}
+                              whileTap={{ scale: 0.95 }}
+                              title="Edit"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </motion.button>
+                            <motion.button
+                              onClick={() => handleDeleteItem(item._id)}
+                              className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                              whileHover={{ scale: 1.1 }}
+                              whileTap={{ scale: 0.95 }}
+                              title="Delete"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </motion.button>
+                          </div>
                         </td>
                       </motion.tr>
-                    ))
+                    );
+                    })
                   )}
                 </tbody>
               </table>
@@ -333,6 +622,25 @@ export default function InventoryMaterials() {
           </motion.div>
         </div>
       </div>
+
+      <AddInventoryModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onSubmit={handleAddItem}
+        projects={projects.filter(p => p !== 'All Projects')}
+      />
+
+      {selectedItem && (
+        <EditInventoryModal
+          isOpen={isEditModalOpen}
+          onClose={() => {
+            setIsEditModalOpen(false);
+            setSelectedItem(null);
+          }}
+          onSubmit={handleUpdateItem}
+          initialData={selectedItem}
+        />
+      )}
     </div>
   );
 }

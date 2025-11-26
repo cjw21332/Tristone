@@ -81,20 +81,20 @@ export default function Sidebar({ activePage }: SidebarProps) {
   };
 
   return (
-    <div className="w-[230px] bg-white flex flex-col h-screen fixed left-0 top-0 shadow-sm">
-      <div className="px-4 py-6 flex flex-col items-center">
+    <div className="w-[280px] bg-white flex flex-col h-screen fixed left-0 top-0 shadow-lg border-r border-gray-100">
+      <div className="px-6 py-8 flex flex-col items-center border-b border-gray-100">
         <img
           src="/Logo for dashboard copy.png"
           alt="TRI-STONE Construction Services"
-          className="w-32 h-auto mb-2"
+          className="w-40 h-auto mb-3"
         />
       </div>
 
-      <div className="px-4 py-2">
-        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Dashboard</h3>
+      <div className="px-6 py-4">
+        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest">Navigation</h3>
       </div>
 
-      <nav className="flex-1 px-4">
+      <nav className="flex-1 px-4 space-y-2">
         {menuItems.map((item, index) => (
           <div key={item.id}>
             <motion.button
@@ -103,10 +103,14 @@ export default function Sidebar({ activePage }: SidebarProps) {
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.3, delay: index * 0.05 }}
               className={`
-                w-full px-3 py-2.5 flex items-center gap-3 text-left transition-all duration-200 rounded-lg mb-1
+                w-full px-4 py-3 flex items-center gap-3.5 text-left transition-all duration-200 rounded-lg
                 ${item.id === 'portfolio'
-                  ? (isPortfolioActive() ? 'text-[#FA5426]' : 'text-gray-700 hover:bg-gray-50')
-                  : (isActive(item.path) ? 'text-[#FA5426]' : 'text-gray-700 hover:bg-gray-50')
+                  ? (isPortfolioActive() 
+                    ? 'bg-orange-50 text-[#FA5426] shadow-sm border border-orange-100' 
+                    : 'text-gray-700 hover:bg-gray-50 hover:border border-gray-100')
+                  : (isActive(item.path) 
+                    ? 'bg-orange-50 text-[#FA5426] shadow-sm border border-orange-100' 
+                    : 'text-gray-700 hover:bg-gray-50 hover:border border-gray-100')
                 }
               `}
             >
@@ -115,7 +119,7 @@ export default function Sidebar({ activePage }: SidebarProps) {
                 alt={item.label}
                 className="w-5 h-5 object-contain flex-shrink-0"
               />
-              <span className="text-sm font-normal leading-tight">{item.label}</span>
+              <span className="text-sm font-medium leading-tight">{item.label}</span>
             </motion.button>
 
             {item.id === 'portfolio' && isInPortfolioSection() && (
@@ -124,17 +128,18 @@ export default function Sidebar({ activePage }: SidebarProps) {
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.2 }}
+                className="ml-2 mt-1 space-y-1"
               >
                 <motion.button
                   className={`
-                    w-full pl-8 pr-3 py-2 flex items-center text-left transition-all duration-200 rounded-lg mb-1
+                    w-full pl-10 pr-4 py-2.5 flex items-center text-left transition-all duration-200 rounded-lg
                     ${isOnProjectProgressPage()
-                      ? 'text-[#FA5426]'
-                      : 'text-gray-600 hover:bg-gray-50'
+                      ? 'text-[#FA5426] font-medium'
+                      : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
                     }
                   `}
                 >
-                  <span className="text-sm font-normal">Project Progress</span>
+                  <span className="text-sm">Project Progress</span>
                 </motion.button>
 
                 {isOnProgressEntryPage() && (
@@ -143,9 +148,9 @@ export default function Sidebar({ activePage }: SidebarProps) {
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
                     transition={{ duration: 0.2 }}
-                    className="w-full pl-12 pr-3 py-2 flex items-center text-left transition-all duration-200 rounded-lg mb-1 text-[#FA5426]"
+                    className="w-full pl-14 pr-4 py-2 flex items-center text-left transition-all duration-200 rounded-lg text-[#FA5426] font-medium"
                   >
-                    <span className="text-sm font-normal">Progress Entry</span>
+                    <span className="text-sm">Progress Entry</span>
                   </motion.button>
                 )}
               </motion.div>
@@ -154,13 +159,14 @@ export default function Sidebar({ activePage }: SidebarProps) {
         ))}
       </nav>
 
-      <div className="px-4 pb-6">
+      <div className="px-4 py-6 border-t border-gray-100">
         <motion.button
           onClick={handleLogout}
-          className="w-full bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-full px-5 py-2.5 font-semibold text-sm shadow-md transition-all duration-200 flex items-center justify-center gap-2"
+          className="w-full bg-gradient-to-r from-[#FA5426] to-[#FF6B3D] hover:from-[#E94A1F] hover:to-[#F85A2D] text-white rounded-lg px-5 py-3 font-semibold text-sm shadow-md transition-all duration-200 flex items-center justify-center gap-2"
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
         >
+          <LogOut className="w-4 h-4" />
           LOG OUT
         </motion.button>
       </div>

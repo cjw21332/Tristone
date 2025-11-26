@@ -6,6 +6,7 @@ interface NewProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (projectData: ProjectFormData) => void;
+  projects?: string[];
 }
 
 export interface ProjectFormData {
@@ -22,6 +23,58 @@ export interface ProjectFormData {
 
 const EXPENSE_TYPES = ['Materials', 'Equipment', 'Labor', 'Subcontractor', 'Other'];
 
+const UNITS = [
+  { code: 'PC', name: 'Piece (PC)' },
+  { code: 'M', name: 'Meter (M)' },
+  { code: 'KG', name: 'Kilogram (KG)' },
+  { code: 'L', name: 'Liter (L)' },
+  { code: 'BOX', name: 'Box (BOX)' },
+  { code: 'BUNDLE', name: 'Bundle (BUNDLE)' },
+  { code: 'ROLL', name: 'Roll (ROLL)' },
+  { code: 'SHEET', name: 'Sheet (SHEET)' },
+  { code: 'PAIR', name: 'Pair (PAIR)' },
+  { code: 'SET', name: 'Set (SET)' },
+  { code: 'HOURS', name: 'Hours (HOURS)' },
+  { code: 'DAYS', name: 'Days (DAYS)' },
+  { code: 'MONTHS', name: 'Months (MONTHS)' },
+  { code: 'EACH', name: 'Each (EACH)' },
+  { code: 'LOT', name: 'Lot (LOT)' }
+];
+
+const UNIT_BY_EXPENSE_TYPE: Record<string, typeof UNITS> = {
+  'Materials': [
+    { code: 'PC', name: 'Piece (PC)' },
+    { code: 'M', name: 'Meter (M)' },
+    { code: 'KG', name: 'Kilogram (KG)' },
+    { code: 'L', name: 'Liter (L)' },
+    { code: 'BOX', name: 'Box (BOX)' },
+    { code: 'BUNDLE', name: 'Bundle (BUNDLE)' },
+    { code: 'ROLL', name: 'Roll (ROLL)' },
+    { code: 'SHEET', name: 'Sheet (SHEET)' },
+    { code: 'PAIR', name: 'Pair (PAIR)' },
+    { code: 'SET', name: 'Set (SET)' }
+  ],
+  'Equipment': [
+    { code: 'EACH', name: 'Each (EACH)' },
+    { code: 'SET', name: 'Set (SET)' },
+    { code: 'LOT', name: 'Lot (LOT)' },
+    { code: 'DAYS', name: 'Days (DAYS)' },
+    { code: 'MONTHS', name: 'Months (MONTHS)' }
+  ],
+  'Labor': [
+    { code: 'HOURS', name: 'Hours (HOURS)' },
+    { code: 'DAYS', name: 'Days (DAYS)' },
+    { code: 'EACH', name: 'Each (EACH)' }
+  ],
+  'Subcontractor': [
+    { code: 'EACH', name: 'Each (EACH)' },
+    { code: 'LOT', name: 'Lot (LOT)' },
+    { code: 'DAYS', name: 'Days (DAYS)' },
+    { code: 'MONTHS', name: 'Months (MONTHS)' }
+  ],
+  'Other': UNITS
+};
+
 const CATEGORIES = [
   'Civil Works',
   'Steelworks',
@@ -37,7 +90,7 @@ const CATEGORIES = [
   'Payroll'
 ];
 
-export default function NewProjectModal({ isOpen, onClose, onSubmit }: NewProjectModalProps) {
+export default function NewProjectModal({ isOpen, onClose, onSubmit, projects = [] }: NewProjectModalProps) {
   const [formData, setFormData] = useState<ProjectFormData>({
     projectNameId: '',
     date: '',
@@ -51,11 +104,22 @@ export default function NewProjectModal({ isOpen, onClose, onSubmit }: NewProjec
   });
 
   const [isDragging, setIsDragging] = useState(false);
+  const [showUnitDropdown, setShowUnitDropdown] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const getAvailableUnits = () => {
+    if (!formData.typeOfExpense) return [];
+    return UNIT_BY_EXPENSE_TYPE[formData.typeOfExpense] || UNITS;
+  };
 
   const handleChange = (field: keyof ProjectFormData, value: string) => {
     setFormData(prev => {
       const updated = { ...prev, [field]: value };
+
+      // Reset unit when expense type changes
+      if (field === 'typeOfExpense') {
+        updated.unit = '';
+      }
 
       if (field === 'quantity' || field === 'unitCost') {
         const qty = parseFloat(field === 'quantity' ? value : updated.quantity) || 0;
@@ -167,10 +231,9 @@ export default function NewProjectModal({ isOpen, onClose, onSubmit }: NewProjec
                         required
                       >
                         <option value="">Select Project</option>
-                        <option value="Condominium 1">Condominium 1</option>
-                        <option value="Metro Office Renovation">Metro Office Renovation</option>
-                        <option value="Apartment Renovation">Apartment Renovation</option>
-                        <option value="Residential Complex">Residential Complex</option>
+                        {projects.filter(p => p !== 'All Projects').map(project => (
+                          <option key={project} value={project}>{project}</option>
+                        ))}
                       </select>
                       <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500 pointer-events-none" />
                     </div>
@@ -247,14 +310,34 @@ export default function NewProjectModal({ isOpen, onClose, onSubmit }: NewProjec
                       <label className="block text-[11px] font-semibold text-gray-900 mb-1">
                         Unit
                       </label>
-                      <input
-                        type="text"
-                        value={formData.unit}
-                        onChange={(e) => handleChange('unit', e.target.value)}
-                        className="w-full px-2.5 py-1.5 border-2 border-[#FA5426] rounded focus:outline-none focus:ring-0 focus:border-[#FA5426] text-xs text-gray-700"
-                        placeholder=""
-                        required
-                      />
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setShowUnitDropdown(!showUnitDropdown)}
+                          disabled={!formData.typeOfExpense}
+                          className="w-full px-2.5 py-1.5 border-2 border-[#FA5426] rounded focus:outline-none focus:ring-0 focus:border-[#FA5426] text-xs text-gray-700 bg-white appearance-none text-left flex items-center justify-between disabled:bg-gray-100 disabled:cursor-not-allowed"
+                        >
+                          <span>{getAvailableUnits().find(u => u.code === formData.unit)?.name || 'Select Unit'}</span>
+                          <ChevronDown className={`w-3.5 h-3.5 text-gray-500 transition-transform ${showUnitDropdown ? 'rotate-180' : ''}`} />
+                        </button>
+                        {showUnitDropdown && formData.typeOfExpense && (
+                          <div className="absolute top-full left-0 right-0 mt-1 bg-white border-2 border-[#FA5426] rounded shadow-lg z-10 max-h-40 overflow-y-auto">
+                            {getAvailableUnits().map(unit => (
+                              <button
+                                key={unit.code}
+                                type="button"
+                                onClick={() => {
+                                  handleChange('unit', unit.code);
+                                  setShowUnitDropdown(false);
+                                }}
+                                className="w-full text-left px-2.5 py-1.5 hover:bg-orange-50 transition-colors text-xs text-gray-700 border-b border-gray-100 last:border-b-0"
+                              >
+                                {unit.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 

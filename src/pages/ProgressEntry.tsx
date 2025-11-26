@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Edit2, Plus, X } from 'lucide-react';
+import { ArrowLeft, Edit2, Plus, Trash2 } from 'lucide-react';
 import Sidebar from '../components/Layout/Sidebar';
 
 interface ProgressEntryData {
   id: string;
   projectName: string;
+  projectId: string;
   progressTitle: string;
   date: string;
   description: string;
@@ -25,6 +26,7 @@ export default function ProgressEntry() {
   const [isEditingProgress, setIsEditingProgress] = useState(false);
   const [isEditingDate, setIsEditingDate] = useState(false);
   const [isEditingDescription, setIsEditingDescription] = useState(false);
+  const [isDeletingImage, setIsDeletingImage] = useState(false);
 
   const [projectName] = useState(entryData?.projectName || 'Construction ABC Project');
   const [progressTitle, setProgressTitle] = useState(entryData?.progressTitle || 'Progress Report 1');
@@ -71,15 +73,52 @@ export default function ProgressEntry() {
     input.click();
   };
 
-  const handleRemoveImage = (id: string) => {
-    setImages((prev) => prev.filter((img) => img.id !== id));
+  const handleRemoveImage = async (imageId: string, imageIndex: number) => {
+    // If it's an API URL (from database), delete from database
+    const image = images.find(img => img.id === imageId);
+    if (image && image.url.startsWith('/api') && entryData?.projectId && entryData?.id) {
+      setIsDeletingImage(true);
+      try {
+        const response = await fetch(
+          `http://localhost:5000/api/projects/${entryData.projectId}/progress-entries/${entryData.id}/photos/${imageIndex}`,
+          {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json'
+            }
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(`Failed to delete image: ${response.status}`);
+        }
+
+        const data = await response.json();
+        
+        if (data.success) {
+          // Remove from local state after successful deletion
+          setImages((prev) => prev.filter((img) => img.id !== imageId));
+        } else {
+          throw new Error(data.message || 'Failed to delete image');
+        }
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : 'Failed to delete image';
+        alert(`Error: ${errorMessage}`);
+        console.error('Error deleting image:', err);
+      } finally {
+        setIsDeletingImage(false);
+      }
+    } else {
+      // If it's a local file (not yet uploaded), just remove from state
+      setImages((prev) => prev.filter((img) => img.id !== imageId));
+    }
   };
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden">
       <Sidebar activePage="portfolio" />
 
-      <div className="flex-1 ml-[230px] overflow-auto">
+      <div className="flex-1 ml-[280px] overflow-auto">
         <div className="p-6">
           <motion.div
             initial={{ opacity: 0, y: -20 }}
@@ -210,55 +249,71 @@ export default function ProgressEntry() {
                   initial={{ opacity: 0, scale: 0.8 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ duration: 0.3, delay: 0.3 + index * 0.05 }}
-                  className="relative bg-white rounded-lg border border-gray-300 overflow-hidden shadow-sm group"
+                  className="relative bg-white rounded-lg border border-gray-300 overflow-hidden shadow-sm"
                 >
-                  <div className="aspect-square bg-gray-100 flex items-center justify-center">
+                  <div className="aspect-square bg-gray-100 flex items-center justify-center relative group">
                     {image.url ? (
-                      <img src={image.url} alt={image.name} className="w-full h-full object-cover" />
-                    ) : (
-                      <div className="flex flex-col items-center justify-center text-gray-400">
-                        <svg
-                          className="w-16 h-16 mb-2"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
+                      <>
+                        <img 
+                          src={image.url.startsWith('/api') ? `http://localhost:5000${image.url}` : image.url} 
+                          alt={image.name} 
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            console.error(`Failed to load image: ${image.url}`);
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                        {/* Delete Button on Upper Right */}
+                        <motion.button
+                          onClick={() => handleRemoveImage(image.id, index)}
+                          disabled={isDeletingImage}
+                          className="absolute top-2 right-2 bg-red-500 hover:bg-red-600 disabled:bg-red-400 text-white rounded-lg p-2 shadow-lg transition-all duration-200 z-10 flex items-center justify-center"
+                          whileHover={{ scale: 1.1 }}
+                          whileTap={{ scale: 0.95 }}
                         >
-                          <circle cx="12" cy="12" r="3" strokeWidth="1.5" />
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.5"
-                            d="M3 8.5A3.5 3.5 0 016.5 5h11A3.5 3.5 0 0121 8.5v7a3.5 3.5 0 01-3.5 3.5h-11A3.5 3.5 0 013 15.5v-7z"
-                          />
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.5"
-                            d="M15 9.5h.01"
-                          />
-                        </svg>
-                      </div>
+                          <Trash2 className="w-4 h-4" />
+                        </motion.button>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex flex-col items-center justify-center text-gray-400">
+                          <svg
+                            className="w-16 h-16 mb-2"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <circle cx="12" cy="12" r="3" strokeWidth="1.5" />
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.5"
+                              d="M3 8.5A3.5 3.5 0 016.5 5h11A3.5 3.5 0 0121 8.5v7a3.5 3.5 0 01-3.5 3.5h-11A3.5 3.5 0 013 15.5v-7z"
+                            />
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.5"
+                              d="M15 9.5h.01"
+                            />
+                          </svg>
+                        </div>
+                        {/* Delete Button for empty images */}
+                        <motion.button
+                          onClick={() => handleRemoveImage(image.id, index)}
+                          className="absolute top-2 right-2 bg-red-500 hover:bg-red-600 text-white rounded-lg p-2 shadow-lg transition-all duration-200 z-10 flex items-center justify-center"
+                          whileHover={{ scale: 1.1 }}
+                          whileTap={{ scale: 0.95 }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </motion.button>
+                      </>
                     )}
                   </div>
 
-                  <div className="p-2 border-t border-gray-200 flex items-center justify-between">
-                    <span className="text-xs text-gray-600 truncate flex-1">{image.name}</span>
-                    <button
-                      onClick={() => handleRemoveImage(image.id)}
-                      className="ml-2 text-gray-400 hover:text-red-600 transition-colors flex-shrink-0"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+                  <div className="p-2 border-t border-gray-200 flex items-center justify-center">
+                    <span className="text-xs text-gray-600 truncate">{image.name}</span>
                   </div>
-
-                  <motion.button
-                    onClick={() => handleRemoveImage(image.id)}
-                    className="absolute top-2 right-2 bg-gray-200 hover:bg-gray-300 rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                    whileHover={{ scale: 1.1 }}
-                    whileTap={{ scale: 0.9 }}
-                  >
-                    <X className="w-3 h-3 text-gray-600" />
-                  </motion.button>
                 </motion.div>
               ))}
             </div>

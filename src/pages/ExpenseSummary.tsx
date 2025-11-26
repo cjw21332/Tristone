@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ChevronDown, ArrowLeft } from 'lucide-react';
 import Sidebar from '../components/Layout/Sidebar';
+import SuccessModal from '../components/SuccessModal';
+import ErrorModal from '../components/ErrorModal';
 
 interface ExpenseCategory {
   category: string;
@@ -10,36 +12,30 @@ interface ExpenseCategory {
 }
 
 interface ExpenseItem {
-  id: string;
+  _id: string;
   category: string;
-  totalCost: number;
-  projectName: string;
+  total: number;
+  project_name: string;
   date: string;
 }
-
-const mockExpenseData: ExpenseItem[] = [
-  { id: '1', category: 'Civil Works', totalCost: 245000.00, projectName: 'Condominium 1', date: 'Oct. 15, 2025' },
-  { id: '2', category: 'Tools & Equipment', totalCost: 175500.00, projectName: 'Metro Office Renovation', date: 'Oct. 18, 2025' },
-  { id: '3', category: 'Painting', totalCost: 87500.00, projectName: 'Apartment Renovation', date: 'Oct. 20, 2025' },
-  { id: '4', category: 'Structural Steel work', totalCost: 468000.00, projectName: 'Condominium 1', date: 'Oct. 21, 2025' },
-  { id: '5', category: 'Electrical', totalCost: 295000.00, projectName: 'Residential Complex', date: 'Oct. 22, 2025' },
-  { id: '6', category: 'Civil Works', totalCost: 245000.00, projectName: 'Condominium 1', date: 'Oct. 23, 2025' },
-  { id: '7', category: 'Tools & Equipment', totalCost: 175500.00, projectName: 'Metro Office Renovation', date: 'Oct. 24, 2025' },
-  { id: '8', category: 'Painting', totalCost: 87500.00, projectName: 'Apartment Renovation', date: 'Oct. 25, 2025' },
-  { id: '9', category: 'Structural Steel work', totalCost: 468000.00, projectName: 'Residential Complex', date: 'Oct. 26, 2025' },
-  { id: '10', category: 'Electrical', totalCost: 295000.00, projectName: 'Condominium 1', date: 'Oct. 27, 2025' },
-];
 
 export default function ExpenseSummary() {
   const navigate = useNavigate();
   const [selectProject, setSelectProject] = useState('All Projects');
   const [dataRange, setDataRange] = useState('All Time');
   const [category, setCategory] = useState('All Categories');
-  const [expenses] = useState<ExpenseItem[]>(mockExpenseData);
+  const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
+  const [projects, setProjects] = useState<string[]>(['All Projects']);
+  const [categories, setCategories] = useState<string[]>(['All Categories']);
+  const [isLoading, setIsLoading] = useState(true);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [showErrorModal, setShowErrorModal] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
 
   const filteredExpenses = useMemo(() => {
     return expenses.filter(expense => {
-      const projectMatch = selectProject === 'All Projects' || expense.projectName === selectProject;
+      const projectMatch = selectProject === 'All Projects' || expense.project_name === selectProject;
       const categoryMatch = category === 'All Categories' || expense.category === category;
 
       let dateMatch = true;
@@ -68,7 +64,7 @@ export default function ExpenseSummary() {
       if (!acc[expense.category]) {
         acc[expense.category] = 0;
       }
-      acc[expense.category] += expense.totalCost;
+      acc[expense.category] += expense.total;
       return acc;
     }, {} as Record<string, number>);
 
@@ -80,40 +76,117 @@ export default function ExpenseSummary() {
 
   const subtotal = groupedExpenses.reduce((sum, expense) => sum + expense.totalCost, 0);
 
+  // Fetch all project costs from backend
   useEffect(() => {
-    console.log('Filters applied:', { selectProject, dataRange, category });
-    console.log('Filtered expenses:', filteredExpenses.length);
-  }, [selectProject, dataRange, category, filteredExpenses]);
+    const fetchProjectCosts = async () => {
+      setIsLoading(true);
+      try {
+        const response = await fetch('http://localhost:5000/api/project-costs');
+        if (!response.ok) {
+          throw new Error(`Failed to fetch project costs: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (data.success && Array.isArray(data.items)) {
+          // Transform backend data
+          const costs: ExpenseItem[] = data.items.map((item: any) => ({
+            _id: item._id,
+            category: item.category,
+            total: item.total,
+            project_name: item.project_name,
+            date: item.date
+          }));
+
+          setExpenses(costs);
+
+          // Extract unique projects
+          const uniqueProjects = [...new Set(costs.map(c => c.project_name))];
+          setProjects(['All Projects', ...uniqueProjects]);
+
+          // Extract unique categories
+          const uniqueCategories = [...new Set(costs.map(c => c.category))];
+          setCategories(['All Categories', ...uniqueCategories]);
+        }
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Failed to fetch project costs';
+        console.error('Error fetching project costs:', err);
+        setErrorMessage(errorMsg);
+        setShowErrorModal(true);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchProjectCosts();
+  }, []);
+
+  // Fetch projects from Portfolio Management for dropdown
+  useEffect(() => {
+    const fetchProjects = async () => {
+      try {
+        const response = await fetch('http://localhost:5000/api/projects');
+        if (!response.ok) {
+          throw new Error(`Failed to fetch projects: ${response.status}`);
+        }
+
+        const projectsData = await response.json();
+
+        if (Array.isArray(projectsData)) {
+          const projectNames = projectsData.map((project: any) => project.projectName);
+          setProjects(['All Projects', ...projectNames]);
+        }
+      } catch (err) {
+        console.error('Error fetching projects:', err);
+      }
+    };
+
+    fetchProjects();
+  }, []);
 
   const handleBack = () => {
     navigate('/project-costs-receipts');
   };
 
   const handleExportPDF = () => {
+    if (groupedExpenses.length === 0) {
+      setErrorMessage('No expenses to export. Please adjust your filters.');
+      setShowErrorModal(true);
+      return;
+    }
+
     const dataToExport = {
       filters: { project: selectProject, dateRange: dataRange, category },
       expenses: groupedExpenses,
       subtotal
     };
     console.log('Exporting to PDF:', dataToExport);
-    alert(`Exporting ${groupedExpenses.length} categories to PDF\nSubtotal: ₱${subtotal.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`);
+    setSuccessMessage(`Exporting ${groupedExpenses.length} categories to PDF\nSubtotal: ₱${subtotal.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`);
+    setShowSuccessModal(true);
   };
 
   const handleExportExcel = () => {
+    if (groupedExpenses.length === 0) {
+      setErrorMessage('No expenses to export. Please adjust your filters.');
+      setShowErrorModal(true);
+      return;
+    }
+
     const dataToExport = {
       filters: { project: selectProject, dateRange: dataRange, category },
       expenses: groupedExpenses,
       subtotal
     };
     console.log('Exporting to Excel:', dataToExport);
-    alert(`Exporting ${groupedExpenses.length} categories to Excel\nSubtotal: ₱${subtotal.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`);
+    setSuccessMessage(`Exporting ${groupedExpenses.length} categories to Excel\nSubtotal: ₱${subtotal.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`);
+    setShowSuccessModal(true);
   };
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden">
       <Sidebar activePage="costs" />
 
-      <div className="flex-1 ml-[230px] overflow-auto">
+      <div className="flex-1 ml-[280px] overflow-auto">
         <div className="p-8">
           <motion.div
             initial={{ opacity: 0, y: -20 }}
@@ -142,11 +215,9 @@ export default function ExpenseSummary() {
                     onChange={(e) => setSelectProject(e.target.value)}
                     className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[180px]"
                   >
-                    <option value="All Projects">All Projects</option>
-                    <option value="Condominium 1">Condominium 1</option>
-                    <option value="Metro Office Renovation">Metro Office Renovation</option>
-                    <option value="Apartment Renovation">Apartment Renovation</option>
-                    <option value="Residential Complex">Residential Complex</option>
+                    {projects.map(project => (
+                      <option key={project} value={project}>{project}</option>
+                    ))}
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
                 </div>
@@ -171,12 +242,9 @@ export default function ExpenseSummary() {
                     onChange={(e) => setCategory(e.target.value)}
                     className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[180px]"
                   >
-                    <option value="All Categories">All Categories</option>
-                    <option value="Civil Works">Civil Works</option>
-                    <option value="Tools & Equipment">Tools & Equipment</option>
-                    <option value="Painting">Painting</option>
-                    <option value="Structural Steel work">Structural Steel work</option>
-                    <option value="Electrical">Electrical</option>
+                    {categories.map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
                 </div>
@@ -227,7 +295,16 @@ export default function ExpenseSummary() {
                   </tr>
                 </thead>
                 <tbody>
-                  {groupedExpenses.length === 0 ? (
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={2} className="py-8 text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          <div className="animate-spin h-4 w-4 border-2 border-[#FA5426] border-t-transparent rounded-full"></div>
+                          <span className="text-sm text-gray-600">Loading expense data...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : groupedExpenses.length === 0 ? (
                     <tr>
                       <td colSpan={2} className="py-8 text-center">
                         <p className="text-gray-500 text-sm">No expenses found matching the selected filters.</p>
@@ -270,6 +347,18 @@ export default function ExpenseSummary() {
           </motion.div>
         </div>
       </div>
+
+      <SuccessModal
+        isOpen={showSuccessModal}
+        onClose={() => setShowSuccessModal(false)}
+        message={successMessage}
+      />
+
+      <ErrorModal
+        isOpen={showErrorModal}
+        onClose={() => setShowErrorModal(false)}
+        message={errorMessage}
+      />
     </div>
   );
 }

@@ -1,12 +1,23 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, ChevronDown, MoreVertical, Edit2, Trash2 } from 'lucide-react';
+import { Plus, ChevronDown, MoreVertical, Edit2, Trash2, Loader } from 'lucide-react';
 import Sidebar from '../../components/Layout/Sidebar';
 import AddEmployeeModal, { EmployeeData } from '../../components/EmployeesPayroll/AddEmployeeModal';
+import PayrollPreviewModal from '../../components/EmployeesPayroll/PayrollPreviewModal';
 import SuccessModal from '../../components/SuccessModal';
+import ErrorModal from '../../components/ErrorModal';
+import { generatePayrollPDF } from '../../utils/payrollGenerator';
+
+interface Employee {
+  _id: string;
+  name: string;
+  position: string;
+  rate: number;
+  dateAdded: string;
+}
 
 interface PayrollEntry {
-  id: string;
+  _id: string;
   employeeName: string;
   position: string;
   rate: number;
@@ -14,11 +25,11 @@ interface PayrollEntry {
   overtimeHours: number;
   overtimeRate: number;
   totalPay: number;
-  dateAdded: Date;
+  dateAdded: string;
 }
 
 interface TimeEntry {
-  id: string;
+  _id: string;
   employeeName: string;
   position: string;
   daysWorked: number;
@@ -26,69 +37,8 @@ interface TimeEntry {
   overtimeRate: number;
   timeIn: string;
   timeOut: string;
-  dateAdded: Date;
+  dateAdded: string;
 }
-
-const mockPayrollData: PayrollEntry[] = [
-  {
-    id: '1',
-    employeeName: 'John Doe',
-    position: 'Foreman',
-    rate: 500,
-    daysWorked: 22,
-    overtimeHours: 10,
-    overtimeRate: 75,
-    totalPay: 11750,
-    dateAdded: new Date('2025-01-15')
-  },
-  {
-    id: '2',
-    employeeName: 'Jane Smith',
-    position: 'Engineer',
-    rate: 600,
-    daysWorked: 20,
-    overtimeHours: 5,
-    overtimeRate: 90,
-    totalPay: 12450,
-    dateAdded: new Date('2025-01-10')
-  },
-  {
-    id: '3',
-    employeeName: 'Mike Johnson',
-    position: 'Carpenter',
-    rate: 450,
-    daysWorked: 25,
-    overtimeHours: 8,
-    overtimeRate: 65,
-    totalPay: 11770,
-    dateAdded: new Date('2024-12-20')
-  }
-];
-
-const mockTimeEntries: TimeEntry[] = [
-  {
-    id: '1',
-    employeeName: 'John Doe',
-    position: 'Foreman',
-    daysWorked: 22,
-    overtimeHours: 10,
-    overtimeRate: 75,
-    timeIn: '08:00',
-    timeOut: '17:00',
-    dateAdded: new Date()
-  },
-  {
-    id: '2',
-    employeeName: 'Jane Smith',
-    position: 'Engineer',
-    daysWorked: 20,
-    overtimeHours: 5,
-    overtimeRate: 90,
-    timeIn: '08:30',
-    timeOut: '17:30',
-    dateAdded: new Date()
-  }
-];
 
 const POSITIONS = [
   'Foreman',
@@ -103,900 +53,1125 @@ const POSITIONS = [
   'Helper'
 ];
 
+const API_BASE = 'http://localhost:5000/api';
+
 export default function EmployeesPayroll() {
-  const [payrollEntries, setPayrollEntries] = useState<PayrollEntry[]>(mockPayrollData);
-  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>(mockTimeEntries);
+  // State management
   const [activeTab, setActiveTab] = useState<'employees' | 'timeinout' | 'payroll'>('employees');
-  const [dataRange, setDataRange] = useState('All Time');
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [payrollEntries, setPayrollEntries] = useState<PayrollEntry[]>([]);
+  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
+  
+  const [loading, setLoading] = useState(false);
   const [openActionMenu, setOpenActionMenu] = useState<string | null>(null);
+  
+  // Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [isTimeModalOpen, setIsTimeModalOpen] = useState(false);
+  const [isAddTimeModalOpen, setIsAddTimeModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [editingEntry, setEditingEntry] = useState<PayrollEntry | null>(null);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [successMessage, setSuccessMessage] = useState('');
+  const [editingPayrollId, setEditingPayrollId] = useState<string | null>(null);
+  
+  // Form states
   const [timeFormData, setTimeFormData] = useState({
+    employeeId: '',
     employeeName: '',
     position: '',
     daysWorked: '',
-    rate: '',
     overtimeHours: '',
     overtimeRate: '',
     timeIn: '',
     timeOut: ''
   });
+
+  const [payrollFormData, setPayrollFormData] = useState({
+    employeeId: '',
+    employeeName: '',
+    position: '',
+    rate: '',
+    daysWorked: '',
+    overtimeHours: '',
+    overtimeRate: ''
+  });
+
+  // Notification states
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [showErrorModal, setShowErrorModal] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  
+  // Selected employees for payroll generation
   const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
-  const [showEmployeeCheckboxes, setShowEmployeeCheckboxes] = useState(false);
+  
+  // Payroll preview state
+  const [showPayrollPreview, setShowPayrollPreview] = useState(false);
+  const [payrollPreviewData, setPayrollPreviewData] = useState<PayrollEntry[]>([]);
 
-  useEffect(() => {
-    const handleClickOutside = () => {
-      if (openActionMenu) {
-        setOpenActionMenu(null);
-      }
-    };
-
-    if (openActionMenu) {
-      document.addEventListener('click', handleClickOutside);
-      return () => document.removeEventListener('click', handleClickOutside);
+  // Fetch employees
+  const fetchEmployees = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/employees`);
+      if (!response.ok) throw new Error('Failed to fetch employees');
+      const data = await response.json();
+      setEmployees(data);
+      // Auto-populate payroll entries with employees
+      await generatePayrollEntriesFromEmployees(data);
+    } catch (error) {
+      console.error('Error fetching employees:', error);
     }
-  }, [openActionMenu]);
-
-  const totalEmployees = payrollEntries.length;
-  const totalPayroll = payrollEntries.reduce((sum, entry) => sum + entry.totalPay, 0);
-
-  const handleAddEmployee = () => {
-    setIsAddModalOpen(true);
   };
 
-  const handleAddTimeInOut = () => {
-    setIsTimeModalOpen(true);
+  // Generate payroll entries from employees data
+  const generatePayrollEntriesFromEmployees = async (employeesList: Employee[]) => {
+    try {
+      // Get existing time entries
+      const timeRes = await fetch(`${API_BASE}/time-entries`);
+      const timeData = timeRes.ok ? await timeRes.json() : [];
+      
+      // Create payroll view combining employees + their time entry data
+      const payrollView: PayrollEntry[] = employeesList.map(emp => {
+        // Find time entry for this employee
+        const timeEntry = timeData.find((t: TimeEntry) => t.employeeName === emp.name);
+        
+        return {
+          _id: emp._id,
+          employeeName: emp.name,
+          position: emp.position,
+          rate: emp.rate,
+          daysWorked: timeEntry?.daysWorked || 0,
+          overtimeHours: timeEntry?.overtimeHours || 0,
+          overtimeRate: timeEntry?.overtimeRate || 0,
+          totalPay: (emp.rate * (timeEntry?.daysWorked || 0)) + ((timeEntry?.overtimeRate || 0) * (timeEntry?.overtimeHours || 0)),
+          dateAdded: emp.dateAdded
+        };
+      });
+      
+      setPayrollEntries(payrollView);
+    } catch (error) {
+      console.error('Error generating payroll entries:', error);
+    }
   };
 
-  const handleTimeFormChange = (field: string, value: string) => {
-    setTimeFormData(prev => ({ ...prev, [field]: value }));
+  // Fetch payroll entries
+  const fetchPayroll = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/payroll`);
+      if (!response.ok) throw new Error('Failed to fetch payroll');
+      const data = await response.json();
+      setPayrollEntries(data);
+    } catch (error) {
+      console.error('Error fetching payroll:', error);
+    }
   };
 
-  const handleSubmitTimeEntry = (e: React.FormEvent) => {
+  // Fetch time entries
+  const fetchTimeEntries = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/time-entries`);
+      if (!response.ok) throw new Error('Failed to fetch time entries');
+      const data = await response.json();
+      setTimeEntries(data);
+      // Regenerate payroll view when time entries change
+      if (employees.length > 0) {
+        await generatePayrollEntriesFromEmployees(employees);
+      }
+    } catch (error) {
+      console.error('Error fetching time entries:', error);
+    }
+  };
+
+  // Initial load
+  useEffect(() => {
+    fetchEmployees();
+    fetchTimeEntries();
+  }, []);
+
+  // Handle add employee
+  const handleAddEmployee = async (employeeData: EmployeeData) => {
+    try {
+      setLoading(true);
+      const response = await fetch(`${API_BASE}/employees`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: employeeData.name,
+          position: employeeData.position,
+          rate: employeeData.rate
+        })
+      });
+
+      if (!response.ok) throw new Error('Failed to add employee');
+      
+      setSuccessMessage('Employee added successfully!');
+      setShowSuccessModal(true);
+      setIsAddModalOpen(false);
+      
+      // Refresh employees list
+      await fetchEmployees();
+    } catch (error) {
+      setErrorMessage('Error adding employee: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle delete employee
+  const handleDeleteEmployee = async (employeeId: string) => {
+    if (!window.confirm('Are you sure you want to delete this employee?')) return;
+
+    try {
+      setLoading(true);
+      const response = await fetch(`${API_BASE}/employees/${employeeId}`, { method: 'DELETE' });
+      
+      if (!response.ok) throw new Error('Failed to delete employee');
+      
+      setSuccessMessage('Employee deleted successfully!');
+      setShowSuccessModal(true);
+      await fetchEmployees();
+    } catch (error) {
+      setErrorMessage('Error deleting employee: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle add payroll entry
+  const handleAddPayrollEntry = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!timeFormData.employeeName || !timeFormData.position || !timeFormData.timeIn || !timeFormData.timeOut) {
-      alert('Please fill in all required fields');
+    if (!payrollFormData.employeeId || !payrollFormData.daysWorked || !payrollFormData.rate) {
+      setErrorMessage('Please fill in all required fields');
+      setShowErrorModal(true);
       return;
     }
 
-    const newTimeEntry: TimeEntry = {
-      id: String(Date.now()),
-      employeeName: timeFormData.employeeName,
-      position: timeFormData.position,
-      daysWorked: parseInt(timeFormData.daysWorked) || 0,
-      overtimeHours: parseInt(timeFormData.overtimeHours) || 0,
-      overtimeRate: parseInt(timeFormData.overtimeRate) || 0,
-      timeIn: timeFormData.timeIn,
-      timeOut: timeFormData.timeOut,
-      dateAdded: new Date()
-    };
+    try {
+      setLoading(true);
+      const response = await fetch(`${API_BASE}/payroll`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employeeId: payrollFormData.employeeId,
+          employeeName: payrollFormData.employeeName,
+          position: payrollFormData.position,
+          rate: parseFloat(payrollFormData.rate),
+          daysWorked: parseInt(payrollFormData.daysWorked),
+          overtimeHours: parseInt(payrollFormData.overtimeHours) || 0,
+          overtimeRate: parseFloat(payrollFormData.overtimeRate) || 0
+        })
+      });
 
-    setTimeEntries(prev => [...prev, newTimeEntry]);
-    setTimeFormData({
-      employeeName: '',
-      position: '',
+      if (!response.ok) throw new Error('Failed to add payroll entry');
+      
+      setSuccessMessage('Payroll entry added successfully!');
+      setShowSuccessModal(true);
+      
+      // Reset form
+      setPayrollFormData({
+        employeeId: '',
+        employeeName: '',
+        position: '',
+        rate: '',
+        daysWorked: '',
+        overtimeHours: '',
+        overtimeRate: ''
+      });
+
+      await fetchPayroll();
+    } catch (error) {
+      setErrorMessage('Error adding payroll entry: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle delete payroll entry
+  const handleDeletePayroll = async (payrollId: string) => {
+    if (!window.confirm('Are you sure you want to delete this payroll entry?')) return;
+
+    try {
+      setLoading(true);
+      const response = await fetch(`${API_BASE}/payroll/${payrollId}`, { method: 'DELETE' });
+      
+      if (!response.ok) throw new Error('Failed to delete payroll entry');
+      
+      setSuccessMessage('Payroll entry deleted successfully!');
+      setShowSuccessModal(true);
+      await fetchPayroll();
+    } catch (error) {
+      setErrorMessage('Error deleting payroll entry: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle add time entry
+  const handleAddTimeEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!timeFormData.employeeId || !timeFormData.timeIn || !timeFormData.timeOut) {
+      setErrorMessage('Please fill in all required fields');
+      setShowErrorModal(true);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const response = await fetch(`${API_BASE}/time-entries`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employeeId: timeFormData.employeeId,
+          employeeName: timeFormData.employeeName,
+          position: timeFormData.position,
+          daysWorked: parseInt(timeFormData.daysWorked) || 0,
+          overtimeHours: parseInt(timeFormData.overtimeHours) || 0,
+          overtimeRate: parseFloat(timeFormData.overtimeRate) || 0,
+          timeIn: timeFormData.timeIn,
+          timeOut: timeFormData.timeOut
+        })
+      });
+
+      if (!response.ok) throw new Error('Failed to add time entry');
+      
+      setSuccessMessage('Time entry added successfully!');
+      setShowSuccessModal(true);
+      
+      // Reset form
+      setTimeFormData({
+        employeeId: '',
+        employeeName: '',
+        position: '',
+        daysWorked: '',
+        overtimeHours: '',
+        overtimeRate: '',
+        timeIn: '',
+        timeOut: ''
+      });
+
+      setIsAddTimeModalOpen(false);
+      await fetchTimeEntries();
+    } catch (error) {
+      setErrorMessage('Error adding time entry: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle delete time entry
+  const handleDeleteTimeEntry = async (entryId: string) => {
+    if (!window.confirm('Are you sure you want to delete this time entry?')) return;
+
+    try {
+      setLoading(true);
+      const response = await fetch(`${API_BASE}/time-entries/${entryId}`, { method: 'DELETE' });
+      
+      if (!response.ok) throw new Error('Failed to delete time entry');
+      
+      setSuccessMessage('Time entry deleted successfully!');
+      setShowSuccessModal(true);
+      await fetchTimeEntries();
+    } catch (error) {
+      setErrorMessage('Error deleting time entry: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle employee selection for payroll
+  const handleSelectEmployeeForPayroll = (employee: Employee) => {
+    setPayrollFormData({
+      employeeId: employee._id,
+      employeeName: employee.name,
+      position: employee.position,
+      rate: employee.rate.toString(),
       daysWorked: '',
-      rate: '',
+      overtimeHours: '',
+      overtimeRate: ''
+    });
+  };
+
+  // Handle employee selection for time entry
+  const handleSelectEmployeeForTime = (employee: Employee) => {
+    setTimeFormData({
+      employeeId: employee._id,
+      employeeName: employee.name,
+      position: employee.position,
+      daysWorked: '',
       overtimeHours: '',
       overtimeRate: '',
       timeIn: '',
       timeOut: ''
     });
-    setIsTimeModalOpen(false);
-    setSuccessMessage('Time entry added successfully!');
-    setShowSuccessModal(true);
   };
 
-  const handleModalSubmit = (employeeData: EmployeeData) => {
-    const totalPay = (employeeData.rate * employeeData.daysWorked) +
-                     (employeeData.overtimeRate * employeeData.overtimeHours);
-
-    const newEntry: PayrollEntry = {
-      id: String(Date.now()),
-      employeeName: employeeData.name,
-      position: employeeData.position,
-      rate: employeeData.rate,
-      daysWorked: employeeData.daysWorked,
-      overtimeHours: employeeData.overtimeHours,
-      overtimeRate: employeeData.overtimeRate,
-      totalPay: totalPay,
-      dateAdded: new Date()
-    };
-
-    setPayrollEntries(prev => [...prev, newEntry]);
-    setIsAddModalOpen(false);
-    setSuccessMessage('Employee payroll added successfully!');
-    setShowSuccessModal(true);
-  };
-
-  const handleEditModalSubmit = (employeeData: EmployeeData) => {
-    if (!editingEntry) return;
-
-    const totalPay = (employeeData.rate * employeeData.daysWorked) +
-                     (employeeData.overtimeRate * employeeData.overtimeHours);
-
-    setPayrollEntries(prev => prev.map(entry =>
-      entry.id === editingEntry.id
-        ? {
-            ...entry,
-            employeeName: employeeData.name,
-            position: employeeData.position,
-            rate: employeeData.rate,
-            daysWorked: employeeData.daysWorked,
-            overtimeHours: employeeData.overtimeHours,
-            overtimeRate: employeeData.overtimeRate,
-            totalPay: totalPay
-          }
-        : entry
-    ));
-    setIsEditModalOpen(false);
-    setEditingEntry(null);
-    setSuccessMessage('Employee payroll updated successfully!');
-    setShowSuccessModal(true);
-  };
-
-  const handleExportPDF = () => {
-    const content = payrollEntries.map(entry =>
-      `${entry.employeeName} | ${entry.position} | Rate: ₱${entry.rate} | Days: ${entry.daysWorked} | OT Hours: ${entry.overtimeHours} | OT Rate: ₱${entry.overtimeRate} | Total: ₱${entry.totalPay.toLocaleString()}`
-    ).join('\n');
-
-    const fullContent = `EMPLOYEES & PAYROLL REPORT\n${'='.repeat(100)}\n\n${content}\n\n${'='.repeat(100)}\nTOTAL PAYROLL: ₱${totalPayroll.toLocaleString()}\n\nGenerated: ${new Date().toLocaleString()}`;
-
-    const blob = new Blob([fullContent], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `payroll-report-${new Date().toISOString().split('T')[0]}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    setSuccessMessage('PDF export completed!');
-    setShowSuccessModal(true);
-  };
-
-  const handleExportExcel = () => {
-    const headers = ['Employee Name', 'Position', 'Rate', 'Days Worked', 'Overtime Hours', 'Overtime Rate', 'Total Pay'];
-    const rows = payrollEntries.map(entry => [
-      entry.employeeName,
-      entry.position,
-      entry.rate,
-      entry.daysWorked,
-      entry.overtimeHours,
-      entry.overtimeRate,
-      entry.totalPay
-    ]);
-
-    rows.push(['', '', '', '', '', 'TOTAL:', totalPayroll]);
-
-    let csvContent = headers.join(',') + '\n';
-    rows.forEach(row => {
-      csvContent += row.join(',') + '\n';
-    });
-
-    const blob = new Blob([csvContent], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `payroll-report-${new Date().toISOString().split('T')[0]}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    setSuccessMessage('Excel export completed!');
-    setShowSuccessModal(true);
-  };
-
-  const handleEdit = (id: string) => {
-    const entry = payrollEntries.find(e => e.id === id);
-    if (entry) {
-      setEditingEntry(entry);
-      setIsEditModalOpen(true);
-    }
-    setOpenActionMenu(null);
-  };
-
-  const handleDelete = (id: string) => {
-    setPayrollEntries(prev => prev.filter(entry => entry.id !== id));
-    setOpenActionMenu(null);
-    setSuccessMessage('Employee payroll deleted successfully!');
-    setShowSuccessModal(true);
-  };
-
-  const handleDeleteTimeEntry = (id: string) => {
-    setTimeEntries(prev => prev.filter(entry => entry.id !== id));
-    setSuccessMessage('Time entry deleted successfully!');
-    setShowSuccessModal(true);
-  };
-
-  const handleSelectAllEmployees = () => {
-    if (selectedEmployees.length === payrollEntries.length) {
-      setSelectedEmployees([]);
-    } else {
-      setSelectedEmployees(payrollEntries.map(emp => emp.id));
-    }
-  };
-
-  const handleGeneratePayroll = () => {
+  // Handle Generate Payroll for selected employees
+  // Handle Generate Payroll for selected employees - Show preview first
+  const handleGeneratePayroll = async () => {
     if (selectedEmployees.length === 0) {
-      setSuccessMessage('Please select at least one employee to generate payroll!');
-      setShowSuccessModal(true);
+      setErrorMessage('Please select at least one employee');
+      setShowErrorModal(true);
       return;
     }
 
-    const selectedEmpData = payrollEntries.filter(emp => selectedEmployees.includes(emp.id));
-    const selectedTotal = selectedEmpData.reduce((sum, emp) => sum + emp.totalPay, 0);
+    try {
+      // Get the selected payroll entries
+      const selectedData = payrollEntries.filter(p => selectedEmployees.includes(p._id));
+      
+      if (selectedData.length === 0) {
+        setErrorMessage('No payroll data found for selected employees');
+        setShowErrorModal(true);
+        return;
+      }
 
-    const content = selectedEmpData.map(entry =>
-      `${entry.employeeName} | ${entry.position} | Rate: ₱${entry.rate} | Days: ${entry.daysWorked} | OT Hours: ${entry.overtimeHours} | OT Rate: ₱${entry.overtimeRate} | Total: ₱${entry.totalPay.toLocaleString()}`
-    ).join('\n');
-
-    const fullContent = `PAYROLL SUMMARY - GENERATED PAYROLL\n${'='.repeat(100)}\nGenerated: ${new Date().toLocaleString()}\n\n${content}\n\n${'='.repeat(100)}\nSELECTED EMPLOYEES TOTAL: ₱${selectedTotal.toLocaleString()}`;
-
-    const blob = new Blob([fullContent], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `payroll-generated-${new Date().toISOString().split('T')[0]}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    setSuccessMessage(`Payroll generated for ${selectedEmpData.length} employee(s) - Total: ₱${selectedTotal.toLocaleString()}`);
-    setShowSuccessModal(true);
-    setSelectedEmployees([]);
-    setShowEmployeeCheckboxes(false);
+      // Show preview
+      setPayrollPreviewData(selectedData);
+      setShowPayrollPreview(true);
+    } catch (error) {
+      setErrorMessage('Error preparing payroll: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    }
   };
 
+  // Handle Confirm & Save Payroll
+  const handleConfirmPayroll = async () => {
+    try {
+      setLoading(true);
+      let successCount = 0;
+      let failureCount = 0;
+      const errors: string[] = [];
+
+      // Save each payroll entry to backend
+      for (const entry of payrollPreviewData) {
+        try {
+          const payloadData = {
+            employeeId: entry._id,
+            employeeName: entry.employeeName,
+            position: entry.position,
+            rate: entry.rate,
+            daysWorked: entry.daysWorked,
+            overtimeHours: entry.overtimeHours,
+            overtimeRate: entry.overtimeRate
+          };
+
+          console.log('Sending payroll data:', payloadData);
+
+          const response = await fetch(`${API_BASE}/payroll`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payloadData)
+          });
+
+          const responseData = await response.json();
+          console.log('Response:', responseData);
+
+          if (response.ok) {
+            successCount++;
+          } else {
+            failureCount++;
+            errors.push(`${entry.employeeName}: ${responseData.error || 'Unknown error'}`);
+          }
+        } catch (err) {
+          failureCount++;
+          errors.push(`${entry.employeeName}: ${err instanceof Error ? err.message : 'Network error'}`);
+          console.error('Error saving payroll for', entry.employeeName, err);
+        }
+      }
+
+      // Clear selection and preview
+      setSelectedEmployees([]);
+      setShowPayrollPreview(false);
+      setPayrollPreviewData([]);
+
+      // Show result message
+      if (successCount > 0) {
+        const message = `Payroll saved successfully for ${successCount} employee${successCount !== 1 ? 's' : ''}${failureCount > 0 ? ` (${failureCount} could not be processed)` : ''}`;
+        setSuccessMessage(message);
+        setShowSuccessModal(true);
+      } else {
+        const message = errors.length > 0 
+          ? `Payroll could not be processed: ${errors[0]}`
+          : 'Payroll could not be processed';
+        setErrorMessage(message);
+        setShowErrorModal(true);
+      }
+
+      // Refresh time entries to update payroll view
+      await fetchTimeEntries();
+    } catch (error) {
+      setErrorMessage('Error saving payroll: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle Export Payroll PDF
+  const handleExportPayrollPDF = () => {
+    try {
+      if (payrollPreviewData.length === 0) {
+        setErrorMessage('No payroll data to export');
+        setShowErrorModal(true);
+        return;
+      }
+
+      generatePayrollPDF(payrollPreviewData, `payroll_${new Date().toISOString().split('T')[0]}.pdf`);
+      
+      setSuccessMessage('Payroll report exported successfully!');
+      setShowSuccessModal(true);
+    } catch (error) {
+      setErrorMessage('Error exporting PDF: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    }
+  };
+
+  // Handle Export to PDF
+  const handleExportPDF = async () => {
+    try {
+      const dataToExport = selectedEmployees.length > 0 
+        ? payrollEntries.filter(p => selectedEmployees.includes(p._id))
+        : payrollEntries;
+
+      if (dataToExport.length === 0) {
+        setErrorMessage('No payroll data to export');
+        setShowErrorModal(true);
+        return;
+      }
+
+      // Dynamic import jsPDF
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF();
+      
+      // Title
+      doc.setFontSize(16);
+      doc.text('PAYROLL REPORT', 20, 20);
+      doc.setFontSize(10);
+      doc.text(`Generated: ${new Date().toLocaleDateString()}`, 20, 28);
+      
+      // Table headers
+      const headers = ['Employee Name', 'Position', 'Rate', 'Days', 'OT Hours', 'Total Pay'];
+      const rows: string[][] = [];
+      let totalPayroll = 0;
+
+      dataToExport.forEach(entry => {
+        totalPayroll += entry.totalPay;
+        rows.push([
+          entry.employeeName,
+          entry.position,
+          `P${entry.rate.toFixed(2)}`,
+          entry.daysWorked.toString(),
+          entry.overtimeHours.toString(),
+          formatCurrency(entry.totalPay)
+        ]);
+      });
+
+      // Add table (using basic formatting since jspdf-autotable might not be available)
+      let yPosition = 40;
+      
+      // Headers
+      doc.setFont(undefined, 'bold');
+      doc.text(headers.join('    '), 20, yPosition);
+      yPosition += 10;
+      
+      // Data rows
+      doc.setFont(undefined, 'normal');
+      rows.forEach(row => {
+        doc.text(row.join('    '), 20, yPosition);
+        yPosition += 8;
+        if (yPosition > 280) {
+          doc.addPage();
+          yPosition = 20;
+        }
+      });
+
+      // Total
+      yPosition += 5;
+      doc.setFont(undefined, 'bold');
+      doc.text(`Total Payroll: ${formatCurrency(totalPayroll)}`, 20, yPosition);
+
+      // Download
+      doc.save(`payroll_${new Date().toISOString().split('T')[0]}.pdf`);
+      
+      setSuccessMessage('Payroll report exported successfully!');
+      setShowSuccessModal(true);
+    } catch (error) {
+      setErrorMessage('Error exporting PDF: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    }
+  };
+
+  // Handle Export to Excel (CSV)
+  const handleExportExcel = () => {
+    try {
+      const dataToExport = selectedEmployees.length > 0 
+        ? payrollEntries.filter(p => selectedEmployees.includes(p._id))
+        : payrollEntries;
+
+      if (dataToExport.length === 0) {
+        setErrorMessage('No payroll data to export');
+        setShowErrorModal(true);
+        return;
+      }
+
+      // Prepare CSV data
+      const headers = ['Employee Name', 'Position', 'Rate', 'Days Worked', 'Overtime Hours', 'Overtime Rate', 'Total Pay'];
+      const rows: string[][] = [];
+      let totalPayroll = 0;
+
+      dataToExport.forEach(entry => {
+        totalPayroll += entry.totalPay;
+        rows.push([
+          entry.employeeName,
+          entry.position,
+          entry.rate.toString(),
+          entry.daysWorked.toString(),
+          entry.overtimeHours.toString(),
+          entry.overtimeRate.toString(),
+          entry.totalPay.toFixed(2)
+        ]);
+      });
+
+      // Add total row
+      rows.push(['', '', '', '', '', 'TOTAL:', totalPayroll.toFixed(2)]);
+
+      // Convert to CSV
+      const csvContent = [
+        'PAYROLL REPORT',
+        `Generated: ${new Date().toLocaleDateString()}`,
+        '',
+        headers.join(','),
+        ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
+      ].join('\n');
+
+      // Create blob and download
+      const blob = new Blob([csvContent], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `payroll_${new Date().toISOString().split('T')[0]}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+
+      setSuccessMessage('Payroll exported to Excel successfully!');
+      setShowSuccessModal(true);
+    } catch (error) {
+      setErrorMessage('Error exporting Excel: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    }
+  };
+
+  // Calculate totals
+  const totalEmployees = employees.length;
+  const totalPayroll = payrollEntries.reduce((sum, entry) => sum + entry.totalPay, 0);
+  const totalDaysWorked = payrollEntries.reduce((sum, entry) => sum + entry.daysWorked, 0);
+
+  const formatCurrency = (value: number) => `P${value.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+
   return (
-    <div className="flex h-screen bg-gray-50 overflow-hidden">
-      <Sidebar activePage="employees" />
+    <div className="flex min-h-screen bg-gray-100">
+      <Sidebar />
 
-      <div className="flex-1 ml-[230px] flex flex-col overflow-hidden">
-        <div className="flex-1 overflow-auto">
-          <div className="p-6">
-            {/* Header with Controls */}
-            <motion.div
-              initial={{ opacity: 0, y: -20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
-              className="mb-6"
+      <div className="flex-1 ml-[280px] p-6">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold text-gray-900 mb-2">Employees & Payroll</h1>
+          <p className="text-gray-600">Manage employee records and payroll information</p>
+        </div>
+
+        {/* Date Range Filter */}
+        <div className="mb-6 flex gap-4">
+          <select className="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 bg-white hover:border-gray-400 focus:outline-none focus:ring-1 focus:ring-[#FA5426]">
+            <option>Date Range</option>
+            <option>This Week</option>
+            <option>This Month</option>
+            <option>This Year</option>
+            <option>All Time</option>
+          </select>
+        </div>
+
+        {/* Statistics Cards */}
+        <div className="grid grid-cols-3 gap-6 mb-8">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="bg-white rounded-lg p-6 shadow-sm border border-gray-200"
+          >
+            <p className="text-sm text-gray-600 mb-2">Total Employees</p>
+            <p className="text-3xl font-bold text-gray-900">{totalEmployees}</p>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="bg-white rounded-lg p-6 shadow-sm border border-gray-200"
+          >
+            <p className="text-sm text-gray-600 mb-2">Total Days Worked</p>
+            <p className="text-3xl font-bold text-gray-900">{totalDaysWorked}</p>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="bg-white rounded-lg p-6 shadow-sm border border-gray-200"
+          >
+            <p className="text-sm text-gray-600 mb-2">Total Payroll</p>
+            <p className="text-3xl font-bold text-[#FA5426]">{formatCurrency(totalPayroll)}</p>
+          </motion.div>
+        </div>
+
+        {/* Tab Navigation */}
+        <div className="flex gap-6 mb-6 border-b border-gray-300">
+          {(['employees', 'timeinout', 'payroll'] as const).map((tab) => (
+            <motion.button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`pb-3 px-2 font-semibold transition-colors ${
+                activeTab === tab
+                  ? 'text-[#FA5426] border-b-2 border-[#FA5426]'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+              whileHover={{ scale: 1.05 }}
             >
-              <div className="flex items-center justify-between mb-4">
-                <h1 className="text-3xl font-bold text-gray-900">Employees & Payroll</h1>
-              </div>
+              {tab === 'employees' && 'Employee List'}
+              {tab === 'timeinout' && 'Time In/Out'}
+              {tab === 'payroll' && 'Payroll Summary'}
+            </motion.button>
+          ))}
+        </div>
 
-              {/* Top Controls Row */}
-              <div className="flex items-center justify-between mb-4">
-                <div className="relative w-48">
-                  <select
-                    value={dataRange}
-                    onChange={(e) => setDataRange(e.target.value)}
-                    className="appearance-none w-full bg-white border-2 border-gray-300 rounded-lg px-4 py-2 pr-10 text-xs text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-1 focus:ring-[#FA5426] transition-all"
-                  >
-                    <option value="All Time">Date Range</option>
-                    <option value="Last 7 Days">Last 7 Days</option>
-                    <option value="Last 30 Days">Last 30 Days</option>
-                    <option value="Last 3 Months">Last 3 Months</option>
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
-                </div>
-
-                {/* Action Buttons */}
-                <div className="flex items-center gap-3">
-                  {activeTab === 'employees' && (
-                    <>
-                      <motion.button
-                        onClick={handleAddEmployee}
-                        className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-4 py-2 font-bold text-xs shadow-sm transition-all flex items-center gap-2"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                      >
-                        <Plus className="w-4 h-4" strokeWidth={2.5} />
-                        Add Employee
-                      </motion.button>
-                      <motion.button
-                        onClick={handleExportPDF}
-                        className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-4 py-2 font-bold text-xs shadow-sm transition-all"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                      >
-                        Export to PDF
-                      </motion.button>
-                      <motion.button
-                        onClick={handleExportExcel}
-                        className="bg-green-700 hover:bg-green-800 text-white rounded-md px-4 py-2 font-bold text-xs shadow-sm transition-all"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                      >
-                        Export to Excel
-                      </motion.button>
-                    </>
-                  )}
-
-                  {activeTab === 'timeinout' && (
-                    <>
-                      <motion.button
-                        onClick={handleAddTimeInOut}
-                        className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-4 py-2 font-bold text-xs shadow-sm transition-all flex items-center gap-2"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                      >
-                        <Plus className="w-4 h-4" strokeWidth={2.5} />
-                        Add Time In/Out
-                      </motion.button>
-                      <motion.button
-                        onClick={handleExportPDF}
-                        className="bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-md px-4 py-2 font-bold text-xs shadow-sm transition-all"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                      >
-                        Export to PDF
-                      </motion.button>
-                      <motion.button
-                        onClick={handleExportExcel}
-                        className="bg-green-700 hover:bg-green-800 text-white rounded-md px-4 py-2 font-bold text-xs shadow-sm transition-all"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                      >
-                        Export to Excel
-                      </motion.button>
-                    </>
-                  )}
-
-                  {activeTab === 'payroll' && (
-                    <>
-                      <div className="relative w-48">
-                        <button
-                          onClick={() => setShowEmployeeCheckboxes(!showEmployeeCheckboxes)}
-                          className="appearance-none w-full bg-white border-2 border-gray-300 rounded-lg px-4 py-2 pr-10 text-xs text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-1 focus:ring-[#FA5426] transition-all text-left"
-                        >
-                          {selectedEmployees.length === 0 ? "Select Employee's" : `${selectedEmployees.length} Selected`}
-                        </button>
-                        <ChevronDown className={`absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none transition-transform ${showEmployeeCheckboxes ? 'rotate-180' : ''}`} />
-                        
-                        {showEmployeeCheckboxes && (
-                          <div className="absolute top-full left-0 right-0 mt-2 bg-white border-2 border-gray-300 rounded-lg shadow-lg z-50 max-h-56 overflow-y-auto">
-                            <div className="sticky top-0 bg-white border-b border-gray-200 px-4 py-2">
-                              <button
-                                onClick={handleSelectAllEmployees}
-                                className="w-full text-left px-0 py-2 text-xs font-bold text-[#FA5426] hover:text-[#E94A1F] transition-colors"
-                              >
-                                {selectedEmployees.length === payrollEntries.length ? '✓ Unselect All' : 'Select All'}
-                              </button>
-                            </div>
-                            {payrollEntries.map((employee) => (
-                              <label key={employee.id} className="flex items-center px-4 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-200 last:border-b-0">
-                                <input
-                                  type="checkbox"
-                                  checked={selectedEmployees.includes(employee.id)}
-                                  onChange={(e) => {
-                                    if (e.target.checked) {
-                                      setSelectedEmployees([...selectedEmployees, employee.id]);
-                                    } else {
-                                      setSelectedEmployees(selectedEmployees.filter(id => id !== employee.id));
-                                    }
-                                  }}
-                                  className="w-4 h-4 text-[#FA5426] bg-white border-gray-300 rounded cursor-pointer"
-                                />
-                                <span className="ml-3 text-xs font-medium text-gray-700">{employee.employeeName}</span>
-                              </label>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      <motion.button
-                        onClick={handleGeneratePayroll}
-                        className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-4 py-2 font-bold text-xs shadow-sm transition-all"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                      >
-                        Generate Payroll
-                      </motion.button>
-                      <motion.button
-                        onClick={handleExportPDF}
-                        className="bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-md px-4 py-2 font-bold text-xs shadow-sm transition-all"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                      >
-                        Export to PDF
-                      </motion.button>
-                      <motion.button
-                        onClick={handleExportExcel}
-                        className="bg-green-700 hover:bg-green-800 text-white rounded-md px-4 py-2 font-bold text-xs shadow-sm transition-all"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                      >
-                        Export to Excel
-                      </motion.button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-
-            {/* Statistics Cards */}
+        {/* Tab Content */}
+        <AnimatePresence mode="wait">
+          {/* Employees Tab */}
+          {activeTab === 'employees' && (
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.1 }}
-              className="grid grid-cols-3 gap-4 mb-6"
+              key="employees"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
             >
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-gray-600 text-sm font-medium mb-2">Total Employees</p>
-                <p className="text-3xl font-bold text-gray-900">{totalEmployees}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-gray-600 text-sm font-medium mb-2">Total Days Worked</p>
-                <p className="text-3xl font-bold text-gray-900">₱2.4M</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <p className="text-gray-600 text-sm font-medium mb-2">Total Payroll</p>
-                <p className="text-3xl font-bold text-gray-900">{payrollEntries.length}</p>
-              </div>
-            </motion.div>
-
-            {/* Tabs Container */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.15 }}
-              className="bg-white rounded-lg border border-gray-200 mb-6 overflow-hidden"
-            >
-              {/* Tab Navigation */}
-              <div className="flex items-center border-b border-gray-200 px-4 py-2">
-                <button
-                  onClick={() => setActiveTab('employees')}
-                  className={`px-0 py-3 text-sm font-bold transition-colors border-b-2 ${
-                    activeTab === 'employees'
-                      ? 'text-[#FA5426] border-[#FA5426]'
-                      : 'text-gray-600 border-transparent hover:text-gray-900'
-                  }`}
+              <div className="mb-6 flex justify-end">
+                <motion.button
+                  onClick={() => setIsAddModalOpen(true)}
+                  className="flex items-center gap-2 bg-[#FA5426] hover:bg-[#E94A1F] text-white px-6 py-3 rounded-lg font-semibold shadow-md transition-all"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
                 >
-                  Employee List
-                </button>
-                <button
-                  onClick={() => setActiveTab('timeinout')}
-                  className={`ml-6 px-0 py-3 text-sm font-bold transition-colors border-b-2 ${
-                    activeTab === 'timeinout'
-                      ? 'text-[#FA5426] border-[#FA5426]'
-                      : 'text-gray-600 border-transparent hover:text-gray-900'
-                  }`}
-                >
-                  Time In/Out
-                </button>
-                <button
-                  onClick={() => setActiveTab('payroll')}
-                  className={`ml-6 px-0 py-3 text-sm font-bold transition-colors border-b-2 ${
-                    activeTab === 'payroll'
-                      ? 'text-[#FA5426] border-[#FA5426]'
-                      : 'text-gray-600 border-transparent hover:text-gray-900'
-                  }`}
-                >
-                  Payroll Summary
-                </button>
+                  <Plus className="w-5 h-5" />
+                  Add Employee
+                </motion.button>
               </div>
 
-              {/* Tab Content - Employee List */}
-              <AnimatePresence mode="wait">
-                {activeTab === 'employees' && (
-                  <motion.div
-                    key="employees"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="overflow-x-auto"
-                  >
-                    <table className="w-full">
-                      <thead>
-                        <tr className="bg-gray-50 border-b border-gray-200">
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Employee Name</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Position</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Rate</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Days Worked</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Overtime Hours</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Overtime Rate</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Total Pay</th>
-                          <th className="py-3 px-4 w-12"></th>
+              <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-gray-50 border-b border-gray-200">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Employee Name</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Position</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Rate</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Date Added</th>
+                        <th className="px-6 py-3 text-center text-xs font-semibold text-gray-600">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {employees.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
+                            No employees found. Click "Add Employee" to create one.
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {payrollEntries.map((entry, index) => (
-                          <motion.tr
-                            key={entry.id}
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.2, delay: index * 0.02 }}
-                            className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
-                          >
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.employeeName}</span>
+                      ) : (
+                        employees.map((employee) => (
+                          <tr key={employee._id} className="border-b border-gray-200 hover:bg-gray-50 transition-colors">
+                            <td className="px-6 py-4 text-sm text-gray-900 font-medium">{employee.name}</td>
+                            <td className="px-6 py-4 text-sm text-gray-600">{employee.position}</td>
+                            <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{formatCurrency(employee.rate)}</td>
+                            <td className="px-6 py-4 text-sm text-gray-600">
+                              {new Date(employee.dateAdded).toLocaleDateString()}
                             </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.position}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">₱{entry.rate.toLocaleString()}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.daysWorked}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.overtimeHours}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">₱{entry.overtimeRate.toLocaleString()}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm font-semibold text-gray-900">₱{entry.totalPay.toLocaleString()}</span>
-                            </td>
-                            <td className="py-3 px-4 relative">
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setOpenActionMenu(openActionMenu === entry.id ? null : entry.id);
-                                }}
-                                className="text-gray-400 hover:text-gray-600 p-1"
-                              >
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-
-                              {openActionMenu === entry.id && (
-                                <motion.div
-                                  initial={{ opacity: 0, scale: 0.95 }}
-                                  animate={{ opacity: 1, scale: 1 }}
-                                  className="absolute right-8 top-6 bg-white rounded-lg shadow-lg border border-gray-200 z-10 min-w-[120px]"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <button
-                                    onClick={() => handleEdit(entry.id)}
-                                    className="w-full text-left px-3 py-2 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-                                  >
-                                    <Edit2 className="w-3 h-3" />
-                                    Edit
-                                  </button>
-                                  <button
-                                    onClick={() => handleDelete(entry.id)}
-                                    className="w-full text-left px-3 py-2 text-xs text-red-600 hover:bg-red-50 flex items-center gap-2"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                    Delete
-                                  </button>
-                                </motion.div>
-                              )}
-                            </td>
-                          </motion.tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </motion.div>
-                )}
-
-                {/* Tab Content - Time In/Out */}
-                {activeTab === 'timeinout' && (
-                  <motion.div
-                    key="timeinout"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="overflow-x-auto"
-                  >
-                    <table className="w-full">
-                      <thead>
-                        <tr className="bg-gray-50 border-b border-gray-200">
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Employee Name</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Position</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Days Worked</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Overtime Hours</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Overtime Rate</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Time In</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Time Out</th>
-                          <th className="py-3 px-4 w-12"></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {timeEntries.map((entry, index) => (
-                          <motion.tr
-                            key={entry.id}
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.2, delay: index * 0.02 }}
-                            className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
-                          >
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.employeeName}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.position}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.daysWorked}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.overtimeHours}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">₱{entry.overtimeRate.toLocaleString()}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.timeIn}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.timeOut}</span>
-                            </td>
-                            <td className="py-3 px-4 relative">
-                              <button
-                                onClick={() => handleDeleteTimeEntry(entry.id)}
-                                className="text-red-600 hover:text-red-700 p-1"
+                            <td className="px-6 py-4 text-center">
+                              <motion.button
+                                onClick={() => handleDeleteEmployee(employee._id)}
+                                className="text-red-500 hover:text-red-700 transition-colors"
+                                whileHover={{ scale: 1.1 }}
+                                whileTap={{ scale: 0.95 }}
                               >
                                 <Trash2 className="w-4 h-4" />
-                              </button>
+                              </motion.button>
                             </td>
-                          </motion.tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </motion.div>
-                )}
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </motion.div>
+          )}
 
-                {/* Tab Content - Payroll Summary */}
-                {activeTab === 'payroll' && (
-                  <motion.div
-                    key="payroll"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="overflow-x-auto"
-                  >
-                    <table className="w-full">
-                      <thead>
-                        <tr className="bg-gray-50 border-b border-gray-200">
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Employee Name</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Position</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Rate</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Days Worked</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Overtime Hours</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Overtime Rate</th>
-                          <th className="text-left py-3 px-4 text-xs font-bold text-gray-700">Total Pay</th>
+          {/* Time In/Out Tab */}
+          {activeTab === 'timeinout' && (
+            <motion.div
+              key="timeinout"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <div className="mb-6 flex justify-end">
+                <motion.button
+                  onClick={() => setIsAddTimeModalOpen(true)}
+                  className="flex items-center gap-2 bg-[#FA5426] hover:bg-[#E94A1F] text-white px-6 py-3 rounded-lg font-semibold shadow-md transition-all"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                >
+                  <Plus className="w-5 h-5" />
+                  Add Time In/Out
+                </motion.button>
+              </div>
+
+              <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-gray-50 border-b border-gray-200">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Employee Name</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Position</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Days Worked</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Overtime Hours</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Time In</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Time Out</th>
+                        <th className="px-6 py-3 text-center text-xs font-semibold text-gray-600">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {timeEntries.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-6 py-8 text-center text-gray-500">
+                            No time entries found.
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {payrollEntries.map((entry, index) => (
-                          <motion.tr
-                            key={entry.id}
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.2, delay: index * 0.02 }}
-                            className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
+                      ) : (
+                        timeEntries.map((entry) => (
+                          <tr key={entry._id} className="border-b border-gray-200 hover:bg-gray-50 transition-colors">
+                            <td className="px-6 py-4 text-sm text-gray-900 font-medium">{entry.employeeName}</td>
+                            <td className="px-6 py-4 text-sm text-gray-600">{entry.position}</td>
+                            <td className="px-6 py-4 text-sm text-gray-900">{entry.daysWorked}</td>
+                            <td className="px-6 py-4 text-sm text-gray-900">{entry.overtimeHours}</td>
+                            <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{entry.timeIn}</td>
+                            <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{entry.timeOut}</td>
+                            <td className="px-6 py-4 text-center">
+                              <motion.button
+                                onClick={() => handleDeleteTimeEntry(entry._id)}
+                                className="text-red-500 hover:text-red-700 transition-colors"
+                                whileHover={{ scale: 1.1 }}
+                                whileTap={{ scale: 0.95 }}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </motion.button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Add Time Entry Modal */}
+              <AnimatePresence>
+                {isAddTimeModalOpen && (
+                  <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                      className="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+                    >
+                      <div className="bg-gradient-to-r from-[#FA5426] to-[#FF6B3D] px-8 py-6 flex items-center justify-between border-b border-orange-200">
+                        <h2 className="text-2xl font-bold text-white">Add Time In/Out Entry</h2>
+                        <motion.button
+                          onClick={() => setIsAddTimeModalOpen(false)}
+                          className="text-white hover:bg-white hover:bg-opacity-20 p-2 rounded transition-colors"
+                          whileHover={{ scale: 1.1 }}
+                        >
+                          ✕
+                        </motion.button>
+                      </div>
+
+                      <form onSubmit={handleAddTimeEntry} className="p-8 space-y-6">
+                        {/* Employee Selection */}
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-900 mb-3">Select Employee</label>
+                          <div className="grid grid-cols-2 gap-3 max-h-48 overflow-y-auto border border-gray-300 rounded-lg p-3">
+                            {employees.map((emp) => (
+                              <button
+                                key={emp._id}
+                                type="button"
+                                onClick={() => handleSelectEmployeeForTime(emp)}
+                                className={`p-3 border rounded text-left transition-all ${
+                                  timeFormData.employeeId === emp._id
+                                    ? 'bg-[#FA5426] text-white border-[#FA5426]'
+                                    : 'bg-white text-gray-900 border-gray-300 hover:border-[#FA5426]'
+                                }`}
+                              >
+                                <p className="font-semibold">{emp.name}</p>
+                                <p className="text-xs opacity-75">{emp.position}</p>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Time In/Out Fields */}
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-900 mb-1">Time In</label>
+                            <input
+                              type="time"
+                              value={timeFormData.timeIn}
+                              onChange={(e) => setTimeFormData({ ...timeFormData, timeIn: e.target.value })}
+                              className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426]"
+                              required
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-900 mb-1">Time Out</label>
+                            <input
+                              type="time"
+                              value={timeFormData.timeOut}
+                              onChange={(e) => setTimeFormData({ ...timeFormData, timeOut: e.target.value })}
+                              className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426]"
+                              required
+                            />
+                          </div>
+                        </div>
+
+                        {/* Other Fields */}
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-900 mb-1">Days Worked</label>
+                            <input
+                              type="number"
+                              value={timeFormData.daysWorked}
+                              onChange={(e) => setTimeFormData({ ...timeFormData, daysWorked: e.target.value })}
+                              className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-900 mb-1">Overtime Hours</label>
+                            <input
+                              type="number"
+                              value={timeFormData.overtimeHours}
+                              onChange={(e) => setTimeFormData({ ...timeFormData, overtimeHours: e.target.value })}
+                              className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426]"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-900 mb-1">Overtime Rate</label>
+                          <input
+                            type="number"
+                            value={timeFormData.overtimeRate}
+                            onChange={(e) => setTimeFormData({ ...timeFormData, overtimeRate: e.target.value })}
+                            className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426]"
+                          />
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="flex gap-3 pt-6">
+                          <motion.button
+                            type="button"
+                            onClick={() => setIsAddTimeModalOpen(false)}
+                            className="flex-1 px-6 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold rounded transition-all"
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.98 }}
                           >
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.employeeName}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.position}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">₱{entry.rate.toLocaleString()}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.daysWorked}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{entry.overtimeHours}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">₱{entry.overtimeRate.toLocaleString()}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm font-semibold text-gray-900">₱{entry.totalPay.toLocaleString()}</span>
-                            </td>
-                          </motion.tr>
-                        ))}
-                        <tr className="bg-gray-50 border-t-2 border-gray-200">
-                          <td colSpan={6} className="py-3 px-4 text-right">
-                            <span className="text-sm font-bold text-gray-900">TOTAL:</span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="text-sm font-bold text-gray-900">₱{totalPayroll.toLocaleString()}</span>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </motion.div>
+                            Cancel
+                          </motion.button>
+                          <motion.button
+                            type="submit"
+                            disabled={loading}
+                            className="flex-1 px-6 py-2 bg-[#FA5426] hover:bg-[#E94A1F] text-white font-semibold rounded flex items-center justify-center gap-2 disabled:opacity-50"
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.98 }}
+                          >
+                            {loading && <Loader className="w-4 h-4 animate-spin" />}
+                            Submit
+                          </motion.button>
+                        </div>
+                      </form>
+                    </motion.div>
+                  </div>
                 )}
               </AnimatePresence>
             </motion.div>
-          </div>
-        </div>
+          )}
+
+          {/* Payroll Tab */}
+          {activeTab === 'payroll' && (
+            <motion.div
+              key="payroll"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              {/* Top Controls */}
+              <div className="mb-6 flex justify-between items-center">
+                <div>
+                  <motion.button
+                    onClick={() => handleGeneratePayroll()}
+                    disabled={selectedEmployees.length === 0 || loading}
+                    className="px-8 py-3 bg-[#FA5426] hover:bg-[#E94A1F] disabled:bg-gray-400 text-white font-bold rounded-lg flex items-center gap-2 transition-all shadow-md"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    {loading && <Loader className="w-5 h-5 animate-spin" />}
+                    Generate Payroll
+                  </motion.button>
+                </div>
+                <div className="flex gap-2">
+                  <motion.button
+                    onClick={handleExportPDF}
+                    className="px-6 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition-all"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    Export to PDF
+                  </motion.button>
+                  <motion.button
+                    onClick={handleExportExcel}
+                    className="px-6 py-2 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg transition-all"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    Export to Excel
+                  </motion.button>
+                </div>
+              </div>
+
+              {/* Payroll Table */}
+              <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-gray-50 border-b border-gray-200">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">
+                          <input
+                            type="checkbox"
+                            checked={selectedEmployees.length === employees.length && employees.length > 0}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedEmployees(employees.map(emp => emp._id));
+                              } else {
+                                setSelectedEmployees([]);
+                              }
+                            }}
+                            className="w-4 h-4 rounded border-gray-300 cursor-pointer"
+                          />
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Employee Name</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Position</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Rate</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Days Worked</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Overtime Hours</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Overtime Rate</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Total Pay</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {payrollEntries.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="px-6 py-8 text-center text-gray-500">
+                            No payroll entries found.
+                          </td>
+                        </tr>
+                      ) : (
+                        payrollEntries.map((entry) => (
+                          <tr 
+                            key={entry._id} 
+                            className={`border-b border-gray-200 transition-colors ${
+                              selectedEmployees.includes(entry._id) ? 'bg-orange-50' : 'hover:bg-gray-50'
+                            }`}
+                          >
+                            <td className="px-6 py-4">
+                              <input
+                                type="checkbox"
+                                checked={selectedEmployees.includes(entry._id)}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedEmployees([...selectedEmployees, entry._id]);
+                                  } else {
+                                    setSelectedEmployees(selectedEmployees.filter(id => id !== entry._id));
+                                  }
+                                }}
+                                className="w-4 h-4 rounded border-gray-300 cursor-pointer"
+                              />
+                            </td>
+                            <td className="px-6 py-4 text-sm text-gray-900 font-medium">{entry.employeeName}</td>
+                            <td className="px-6 py-4 text-sm text-gray-600">{entry.position}</td>
+                            <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{formatCurrency(entry.rate)}</td>
+                            <td className="px-6 py-4 text-sm text-gray-900">{entry.daysWorked}</td>
+                            <td className="px-6 py-4 text-sm text-gray-900">{entry.overtimeHours}</td>
+                            <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{formatCurrency(entry.overtimeRate)}</td>
+                            <td className="px-6 py-4 text-sm font-bold text-[#FA5426]">{formatCurrency(entry.totalPay)}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Payroll Summary */}
+                {payrollEntries.length > 0 && (
+                  <div className="bg-gray-50 border-t border-gray-200 px-6 py-4 flex justify-end">
+                    <div className="text-right">
+                      <p className="text-sm text-gray-600 mb-2">TOTAL:</p>
+                      <p className="text-2xl font-bold text-[#FA5426]">{formatCurrency(totalPayroll)}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Modals */}
       <AddEmployeeModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        onSubmit={handleModalSubmit}
+        onSubmit={handleAddEmployee}
       />
 
-      <AddEmployeeModal
-        isOpen={isEditModalOpen}
+      <PayrollPreviewModal
+        isOpen={showPayrollPreview}
+        payrollEntries={payrollPreviewData}
         onClose={() => {
-          setIsEditModalOpen(false);
-          setEditingEntry(null);
+          setShowPayrollPreview(false);
+          setPayrollPreviewData([]);
         }}
-        onSubmit={handleEditModalSubmit}
-        editMode={true}
-        initialData={editingEntry ? {
-          name: editingEntry.employeeName,
-          position: editingEntry.position,
-          rate: editingEntry.rate,
-          daysWorked: editingEntry.daysWorked,
-          overtimeHours: editingEntry.overtimeHours,
-          overtimeRate: editingEntry.overtimeRate
-        } : undefined}
+        onConfirm={handleConfirmPayroll}
+        onExportPDF={handleExportPayrollPDF}
+        loading={loading}
       />
-
-      {/* Time In/Out Modal */}
-      <AnimatePresence>
-        {isTimeModalOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40"
-              onClick={() => setIsTimeModalOpen(false)}
-            />
-
-            <div className="fixed inset-0 z-40 flex items-center justify-center p-4">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                transition={{ duration: 0.3 }}
-                className="bg-white rounded-lg shadow-2xl w-full max-w-md"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <form onSubmit={handleSubmitTimeEntry} className="p-6">
-                  <h2 className="text-lg font-bold text-gray-900 mb-5 text-center">Time In / Time Out</h2>
-
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-900 mb-1">Employee Name</label>
-                      <input
-                        type="text"
-                        value={timeFormData.employeeName}
-                        onChange={(e) => handleTimeFormChange('employeeName', e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] text-sm"
-                        placeholder="Enter name"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-900 mb-1">Position</label>
-                      <select
-                        value={timeFormData.position}
-                        onChange={(e) => handleTimeFormChange('position', e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] text-sm appearance-none"
-                        required
-                      >
-                        <option value="">Select position</option>
-                        {POSITIONS.map(pos => (
-                          <option key={pos} value={pos}>{pos}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-900 mb-1">Days Worked</label>
-                        <input
-                          type="number"
-                          value={timeFormData.daysWorked}
-                          onChange={(e) => handleTimeFormChange('daysWorked', e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] text-sm"
-                          placeholder="0"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-900 mb-1">Rate</label>
-                        <input
-                          type="number"
-                          value={timeFormData.rate}
-                          onChange={(e) => handleTimeFormChange('rate', e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] text-sm"
-                          placeholder="0"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-900 mb-1">Overtime Hours</label>
-                        <input
-                          type="number"
-                          value={timeFormData.overtimeHours}
-                          onChange={(e) => handleTimeFormChange('overtimeHours', e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] text-sm"
-                          placeholder="0"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-900 mb-1">Overtime Rate</label>
-                        <input
-                          type="number"
-                          value={timeFormData.overtimeRate}
-                          onChange={(e) => handleTimeFormChange('overtimeRate', e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] text-sm"
-                          placeholder="0"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-900 mb-1">Time In</label>
-                        <input
-                          type="time"
-                          value={timeFormData.timeIn}
-                          onChange={(e) => handleTimeFormChange('timeIn', e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] text-sm"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-900 mb-1">Time Out</label>
-                        <input
-                          type="time"
-                          value={timeFormData.timeOut}
-                          onChange={(e) => handleTimeFormChange('timeOut', e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] text-sm"
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-center gap-3 pt-3">
-                      <motion.button
-                        type="button"
-                        onClick={() => setIsTimeModalOpen(false)}
-                        className="px-6 py-2 bg-white hover:bg-gray-50 text-gray-700 font-medium rounded border border-gray-300 transition-all text-sm"
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                      >
-                        Cancel
-                      </motion.button>
-
-                      <motion.button
-                        type="submit"
-                        className="px-6 py-2 bg-[#FA5426] hover:bg-[#E94A1F] text-white font-bold rounded shadow-md transition-all text-sm"
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                      >
-                        Submit
-                      </motion.button>
-                    </div>
-                  </div>
-                </form>
-              </motion.div>
-            </div>
-          </>
-        )}
-      </AnimatePresence>
 
       <SuccessModal
         isOpen={showSuccessModal}
         onClose={() => setShowSuccessModal(false)}
         message={successMessage}
+      />
+
+      <ErrorModal
+        isOpen={showErrorModal}
+        onClose={() => setShowErrorModal(false)}
+        message={errorMessage}
       />
     </div>
   );

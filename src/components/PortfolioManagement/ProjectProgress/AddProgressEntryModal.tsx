@@ -38,13 +38,25 @@ export default function AddProgressEntryModal({ isOpen, onClose, onSubmit }: Add
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files) {
+      const fileArray = Array.from(files);
+      let loadedCount = 0;
       const newPhotos: string[] = [];
-      Array.from(files).forEach((file) => {
+
+      fileArray.forEach((file, fileIndex) => {
         const reader = new FileReader();
         reader.onloadend = () => {
-          newPhotos.push(reader.result as string);
-          if (newPhotos.length === files.length) {
-            setPhotos((prev) => [...prev, ...newPhotos]);
+          newPhotos[fileIndex] = reader.result as string;
+          loadedCount++;
+          
+          // Only update state once all files are loaded
+          if (loadedCount === fileArray.length) {
+            setPhotos((prev) => [...prev, ...newPhotos.filter(p => p)]);
+          }
+        };
+        reader.onerror = () => {
+          loadedCount++;
+          if (loadedCount === fileArray.length) {
+            setPhotos((prev) => [...prev, ...newPhotos.filter(p => p)]);
           }
         };
         reader.readAsDataURL(file);

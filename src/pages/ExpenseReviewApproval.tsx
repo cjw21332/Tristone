@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ChevronDown, Plus, Check, X, AlertCircle, ArrowLeft } from 'lucide-react';
@@ -6,94 +6,358 @@ import Sidebar from '../components/Layout/Sidebar';
 import SuccessModal from '../components/SuccessModal';
 import ErrorModal from '../components/ErrorModal';
 import EditExpenseModal, { ExpenseFormData } from '../components/ExpenseReview/EditExpenseModal';
+import ExportReportModal from '../components/ExportReportModal';
+import ReceiptPreviewModal from '../components/ReceiptPreviewModal';
 
 interface CostEntry {
-  id: string;
-  projectName: string;
+  _id: string;
+  project_name: string;
   date: string;
   type: string;
   category: string;
-  quantityHours: string;
-  amount: number;
+  quantity: number;
+  unit: string;
+  unit_cost: number;
+  total: number;
   status: 'Approved' | 'Pending' | 'Rejected';
 }
 
 export default function ExpenseReviewApproval() {
   const location = useLocation();
   const navigate = useNavigate();
-  const entry = location.state?.entry as CostEntry;
+  const costId = location.state?.entry?._id;
 
-  const [selectProject, setSelectProject] = useState(entry?.projectName || 'Select Project');
+  const [costEntry, setCostEntry] = useState<CostEntry | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [projects, setProjects] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [selectProject, setSelectProject] = useState('Select Project');
   const [dataRange, setDataRange] = useState('Data Range');
-  const [category, setCategory] = useState(entry?.category || 'Category');
-  const [currentStatus, setCurrentStatus] = useState<'Approved' | 'Pending' | 'Rejected'>(entry?.status || 'Pending');
+  const [category, setCategory] = useState('Category');
+  const [currentStatus, setCurrentStatus] = useState<'Approved' | 'Pending' | 'Rejected'>('Pending');
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [expenseFormData, setExpenseFormData] = useState<ExpenseFormData>({
-    projectName: entry?.projectName || 'Condominium 1',
-    date: entry?.date ? new Date(entry.date).toISOString().split('T')[0] : '2025-10-15',
-    type: entry?.type || 'Materials',
-    category: entry?.category || 'Civil Works',
-    material: 'Cement',
-    quantity: entry?.quantityHours || '500 bags',
-    unitCost: '490.00'
+    projectName: '',
+    date: '',
+    type: '',
+    category: '',
+    material: '',
+    quantity: '',
+    unit: '',
+    unitCost: '0'
   });
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [showReceiptPreviewModal, setShowReceiptPreviewModal] = useState(false);
+
+  // Fetch projects from Portfolio Management
+  useEffect(() => {
+    const fetchProjects = async () => {
+      try {
+        const response = await fetch('http://localhost:5000/api/projects');
+        if (!response.ok) {
+          throw new Error(`Failed to fetch projects: ${response.status}`);
+        }
+
+        const projectsData = await response.json();
+
+        if (Array.isArray(projectsData)) {
+          const projectNames = projectsData.map((project: any) => project.projectName);
+          setProjects(['Select Project', ...projectNames]);
+        }
+      } catch (err) {
+        console.error('Error fetching projects:', err);
+        setProjects(['Select Project']);
+      }
+    };
+
+    fetchProjects();
+  }, []);
+
+  // Fetch categories from project costs
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const response = await fetch('http://localhost:5000/api/project-costs');
+        if (!response.ok) {
+          throw new Error(`Failed to fetch project costs: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (data.success && Array.isArray(data.items)) {
+          const uniqueCategories = [...new Set(data.items.map((item: any) => item.category))] as string[];
+          setCategories(['Category', ...uniqueCategories]);
+        }
+      } catch (err) {
+        console.error('Error fetching categories:', err);
+        setCategories(['Category']);
+      }
+    };
+
+    fetchCategories();
+  }, []);
+
+  // Fetch cost entry from backend
+  useEffect(() => {
+    const fetchCostEntry = async () => {
+      if (!costId) {
+        setIsLoading(false);
+        return;
+      }
+
+      setIsLoading(true);
+      try {
+        const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch cost entry: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (data.success) {
+          const cost = data.cost;
+          setCostEntry(cost);
+          setCurrentStatus(cost.status);
+          setSelectProject(cost.project_name);
+          setCategory(cost.category);
+
+          setExpenseFormData({
+            projectName: cost.project_name,
+            date: new Date(cost.date).toISOString().split('T')[0],
+            type: cost.type,
+            category: cost.category,
+            material: cost.category,
+            quantity: cost.quantity.toString(),
+            unit: cost.unit,
+            unitCost: cost.unit_cost.toString()
+          });
+        } else {
+          throw new Error(data.message || 'Failed to load cost entry');
+        }
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Failed to load cost entry';
+        console.error('Error fetching cost entry:', err);
+        setErrorMessage(errorMsg);
+        setShowErrorModal(true);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchCostEntry();
+  }, [costId]);
 
   const calculateTotal = () => {
-    const qtyMatch = expenseFormData.quantity.match(/\d+/);
-    const qty = qtyMatch ? parseFloat(qtyMatch[0]) : 0;
-    const cost = parseFloat(expenseFormData.unitCost) || 0;
-    return qty * cost;
+    if (!costEntry) return 0;
+    return costEntry.total;
   };
 
   const expenseData = {
     projectName: expenseFormData.projectName,
-    date: new Date(expenseFormData.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+    date: expenseFormData.date
+      ? new Date(expenseFormData.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+      : '',
     type: expenseFormData.type,
     category: expenseFormData.category,
     material: expenseFormData.material,
-    quantity: expenseFormData.quantity,
+    quantity: `${expenseFormData.quantity} ${expenseFormData.unit}`,
     unitCost: '₱' + parseFloat(expenseFormData.unitCost).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     totalAmount: '₱' + calculateTotal().toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     status: currentStatus,
     receiptFile: 'receipt_cement_oct15.jpeg'
   };
 
-  const handleReject = () => {
+  const handleReject = async () => {
+    if (!costId) {
+      setErrorMessage('Cost entry ID not found');
+      setShowErrorModal(true);
+      return;
+    }
+
     if (currentStatus === 'Rejected') {
       setErrorMessage('This expense has already been rejected.');
       setShowErrorModal(true);
       return;
     }
-    setCurrentStatus('Rejected');
-    setSuccessMessage('Expense has been rejected successfully.');
-    setShowSuccessModal(true);
+
+    try {
+      const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          status: 'Rejected'
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to update status: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        setCurrentStatus('Rejected');
+        setSuccessMessage('Expense has been rejected successfully and saved to the database.');
+        setShowSuccessModal(true);
+        // Auto-redirect after 2 seconds
+        setTimeout(() => {
+          navigate('/project-costs-receipts', { replace: true });
+        }, 2000);
+      } else {
+        throw new Error(data.message || 'Failed to update expense status');
+      }
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Failed to reject expense';
+      console.error('Error rejecting expense:', err);
+      setErrorMessage(errorMsg);
+      setShowErrorModal(true);
+    }
   };
 
-  const handleApprove = () => {
+  const handleApprove = async () => {
+    if (!costId) {
+      setErrorMessage('Cost entry ID not found');
+      setShowErrorModal(true);
+      return;
+    }
+
     if (currentStatus === 'Approved') {
       setErrorMessage('This expense has already been approved.');
       setShowErrorModal(true);
       return;
     }
-    setCurrentStatus('Approved');
-    setSuccessMessage('Expense has been approved successfully.');
-    setShowSuccessModal(true);
+
+    try {
+      const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          status: 'Approved'
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to update status: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        setCurrentStatus('Approved');
+        setSuccessMessage('Expense has been approved successfully and saved to the database.');
+        setShowSuccessModal(true);
+        // Auto-redirect after 2 seconds
+        setTimeout(() => {
+          navigate('/project-costs-receipts', { replace: true });
+        }, 2000);
+      } else {
+        throw new Error(data.message || 'Failed to update expense status');
+      }
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Failed to approve expense';
+      console.error('Error approving expense:', err);
+      setErrorMessage(errorMsg);
+      setShowErrorModal(true);
+    }
   };
 
   const handleEdit = () => {
     setIsEditModalOpen(true);
   };
 
-  const handleEditSubmit = (updatedData: ExpenseFormData) => {
-    setExpenseFormData(updatedData);
-    setIsEditModalOpen(false);
-    setSuccessMessage('Expense has been updated successfully.');
-    setShowSuccessModal(true);
+  const handleEditSubmit = async (updatedData: ExpenseFormData) => {
+    if (!costId) {
+      setErrorMessage('Cost entry ID not found');
+      setShowErrorModal(true);
+      return;
+    }
+
+    try {
+      const qty = parseFloat(updatedData.quantity) || 0;
+      const cost = parseFloat(updatedData.unitCost) || 0;
+      const total = qty * cost;
+
+      const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          project_name: updatedData.projectName,
+          date: updatedData.date,
+          type: updatedData.type,
+          category: updatedData.category,
+          quantity: qty,
+          unit: updatedData.unit,
+          unit_cost: cost,
+          total: total
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to update expense: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        setExpenseFormData(updatedData);
+        setCostEntry(prev => prev ? {
+          ...prev,
+          project_name: updatedData.projectName,
+          date: updatedData.date,
+          type: updatedData.type,
+          category: updatedData.category,
+          quantity: qty,
+          unit: updatedData.unit,
+          unit_cost: cost,
+          total: total
+        } : null);
+        setIsEditModalOpen(false);
+        setSuccessMessage('Expense has been updated successfully and saved to the database.');
+        setShowSuccessModal(true);
+        // Auto-redirect after 2 seconds to refresh parent table
+        setTimeout(() => {
+          navigate('/project-costs-receipts', { replace: true });
+        }, 2000);
+      } else {
+        throw new Error(data.message || 'Failed to update expense');
+      }
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Failed to update expense';
+      console.error('Error updating expense:', err);
+      setErrorMessage(errorMsg);
+      setShowErrorModal(true);
+    }
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex h-screen bg-gray-50 overflow-hidden">
+        <Sidebar activePage="costs" />
+        <div className="flex-1 ml-[280px] overflow-auto">
+          <div className="p-8 flex items-center justify-center h-full">
+            <div className="flex flex-col items-center gap-3">
+              <motion.div
+                animate={{ rotate: 360 }}
+                transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                className="w-8 h-8 border-4 border-[#FA5426] border-t-transparent rounded-full"
+              />
+              <p className="text-sm text-gray-500">Loading expense details...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const handleDownloadReceipt = () => {
     const link = document.createElement('a');
@@ -112,8 +376,7 @@ export default function ExpenseReviewApproval() {
   };
 
   const handleExportReport = () => {
-    setSuccessMessage('Report exported successfully.');
-    setShowSuccessModal(true);
+    setShowExportModal(true);
   };
 
   const handleGoBack = () => {
@@ -124,7 +387,7 @@ export default function ExpenseReviewApproval() {
     <div className="flex h-screen bg-gray-50 overflow-hidden">
       <Sidebar activePage="costs" />
 
-      <div className="flex-1 ml-[230px] overflow-auto">
+      <div className="flex-1 ml-[280px] overflow-auto">
         <div className="p-8">
           <motion.div
             initial={{ opacity: 0, y: -20 }}
@@ -153,11 +416,9 @@ export default function ExpenseReviewApproval() {
                     onChange={(e) => setSelectProject(e.target.value)}
                     className="appearance-none bg-white border border-gray-300 rounded-md px-4 py-2 pr-10 text-sm text-gray-700 cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[140px]"
                   >
-                    <option value="Select Project">Select Project</option>
-                    <option value="Condominium 1">Condominium 1</option>
-                    <option value="Metro Office Renovation">Metro Office Renovation</option>
-                    <option value="Apartment Renovation">Apartment Renovation</option>
-                    <option value="Residential Complex">Residential Complex</option>
+                    {projects.map(project => (
+                      <option key={project} value={project}>{project}</option>
+                    ))}
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
                 </div>
@@ -182,12 +443,9 @@ export default function ExpenseReviewApproval() {
                     onChange={(e) => setCategory(e.target.value)}
                     className="appearance-none bg-white border border-gray-300 rounded-md px-4 py-2 pr-10 text-sm text-gray-700 cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[140px]"
                   >
-                    <option value="Category">Category</option>
-                    <option value="Civil Works">Civil Works</option>
-                    <option value="Tools & Equipment">Tools & Equipment</option>
-                    <option value="Painting">Painting</option>
-                    <option value="Structural Steel work">Structural Steel work</option>
-                    <option value="Electrical">Electrical</option>
+                    {categories.map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
                 </div>
@@ -303,20 +561,22 @@ export default function ExpenseReviewApproval() {
               </div>
 
               <div className="p-6">
-                <div className="bg-gray-100 rounded-lg p-8 flex flex-col items-center justify-center min-h-[280px] border border-gray-200">
-                  <div className="w-16 h-16 bg-gray-300 rounded-full flex items-center justify-center mb-4">
-                    <svg className="w-8 h-8 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                {/* Receipt Preview Section */}
+                <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-6 border-2 border-blue-200 mb-6">
+                  <div className="flex items-center justify-center mb-4">
+                    <svg className="w-12 h-12 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                     </svg>
                   </div>
-                  <p className="text-sm text-gray-700 text-center mb-4 font-medium">{expenseData.receiptFile}</p>
+                  <h4 className="text-lg font-bold text-blue-900 text-center mb-2">Receipt Preview</h4>
+                  <p className="text-sm text-blue-700 text-center mb-4">Click the button below to view and download the receipt for this expense</p>
                   <motion.button
-                    onClick={handleDownloadReceipt}
-                    className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-6 py-2 font-semibold text-sm shadow-sm transition-all duration-200"
+                    onClick={() => setShowReceiptPreviewModal(true)}
+                    className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-6 py-3 font-semibold text-sm shadow-md transition-all duration-200"
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                   >
-                    Download Receipt
+                    View & Download Receipt
                   </motion.button>
                 </div>
 
@@ -395,6 +655,7 @@ export default function ExpenseReviewApproval() {
         onClose={() => setIsEditModalOpen(false)}
         onSubmit={handleEditSubmit}
         initialData={expenseFormData}
+        projects={projects}
       />
 
       <SuccessModal
@@ -407,6 +668,18 @@ export default function ExpenseReviewApproval() {
         isOpen={showErrorModal}
         onClose={() => setShowErrorModal(false)}
         message={errorMessage}
+      />
+
+      <ExportReportModal
+        isOpen={showExportModal}
+        onClose={() => setShowExportModal(false)}
+        data={expenseData}
+      />
+
+      <ReceiptPreviewModal
+        isOpen={showReceiptPreviewModal}
+        onClose={() => setShowReceiptPreviewModal(false)}
+        data={expenseData}
       />
     </div>
   );
