@@ -35,18 +35,6 @@ const transformInventoryItem = (item: InventoryItemData): DisplayInventoryItem =
   itemDescription: item.item_description
 });
 
-// Alias properties for backward compatibility in JSX
-type DisplayInventoryItem = InventoryItemData & {
-  itemCode: string;
-  itemDescription: string;
-};
-
-const transformInventoryItem = (item: InventoryItemData): DisplayInventoryItem => ({
-  ...item,
-  itemCode: item.item_code,
-  itemDescription: item.item_description
-});
-
 const formatCurrency = (value: number): string => {
   if (value >= 1000000) {
     return `₱${(value / 1000000).toFixed(2)}M`;
@@ -251,7 +239,7 @@ export default function InventoryMaterials() {
     <div className="flex h-screen bg-gray-50 overflow-hidden">
       <Sidebar activePage="inventory" />
 
-      <div className="flex-1 ml-[230px] overflow-auto">
+      <div className="flex-1 ml-[280px] overflow-auto">
         <div className="p-8">
           <motion.div
             initial={{ opacity: 0, y: -20 }}

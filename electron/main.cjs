@@ -43,7 +43,20 @@ const startBackend = () => {
       });
 
       backendProcess.stderr?.on('data', (data) => {
-        console.error(`Backend Error: ${data}`);
+        const message = data.toString().trim();
+        // Filter out Flask development server warnings
+        if (message.includes('WARNING: This is a development server') ||
+            message.includes('Use a production WSGI server') ||
+            message.includes('Restarting with') ||
+            message.includes('Debugger is active') ||
+            message.includes('Debugger PIN')) {
+          // Silently ignore these warnings in development
+          return;
+        }
+        // Only log actual errors
+        if (message && message.length > 0) {
+          console.error(`Backend Error: ${message}`);
+        }
       });
     } catch (error) {
       reject(error);
@@ -51,8 +64,32 @@ const startBackend = () => {
   });
 };
 
+// Wait for server to be ready
+const waitForServer = (url, maxAttempts = 30) => {
+  return new Promise((resolve) => {
+    let attempts = 0;
+    const checkServer = () => {
+      fetch(url)
+        .then(() => {
+          console.log('Dev server is ready');
+          resolve(true);
+        })
+        .catch(() => {
+          attempts++;
+          if (attempts < maxAttempts) {
+            setTimeout(checkServer, 500);
+          } else {
+            console.warn('Dev server not responding, proceeding anyway');
+            resolve(false);
+          }
+        });
+    };
+    checkServer();
+  });
+};
+
 // Create the browser window
-const createWindow = () => {
+const createWindow = async () => {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -63,21 +100,37 @@ const createWindow = () => {
       nodeIntegration: false,
       contextIsolation: true,
       enableRemoteModule: false,
-      sandbox: true
+      sandbox: true,
+      v8CacheOptions: 'none'
     },
     icon: path.join(__dirname, '..', 'assets', 'icon.png')
   });
+
+  // Disable GPU acceleration to prevent cache errors
+  app.commandLine.appendSwitch('disable-gpu');
+  app.commandLine.appendSwitch('disable-gpu-compositing');
+  
+  // Disable disk cache to prevent access denied errors
+  app.commandLine.appendSwitch('disable-dev-shm-usage');
+  app.commandLine.appendSwitch('no-first-run');
+  app.commandLine.appendSwitch('no-default-browser-check');
+  
+  // Set cache directory to a temp location if needed
+  app.setPath('cache', path.join(app.getPath('temp'), 'electron-cache'));
 
   const startUrl = isDev
     ? 'http://localhost:5173' // Vite dev server
     : `file://${path.join(__dirname, '..', 'dist', 'index.html')}`; // Production build
 
+  // In dev mode, wait for the server to be ready before loading
+  if (isDev) {
+    await waitForServer(startUrl);
+  }
+
   mainWindow.loadURL(startUrl);
 
-  // Open DevTools in development
-  if (isDev) {
-    mainWindow.webContents.openDevTools();
-  }
+  // DevTools can be opened manually with F12 or Ctrl+Shift+I in development
+  // Avoid auto-opening to prevent Autofill protocol errors from DevTools
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -87,6 +140,11 @@ const createWindow = () => {
 // Application event handlers
 app.on('ready', async () => {
   try {
+    // Set the app icon for Windows taskbar
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('Tristone Construction Services');
+    }
+    
     // Start backend before creating window
     await startBackend();
     createWindow();
@@ -100,15 +158,26 @@ app.on('ready', async () => {
 
 app.on('window-all-closed', () => {
   // Kill backend process
-  if (backendProcess) {
+  if (backendProcess && !backendProcess.killed) {
     try {
       if (process.platform === 'win32') {
-        require('child_process').exec(`taskkill /PID ${backendProcess.pid} /T /F`);
+        // On Windows, use taskkill with proper error handling
+        const { execSync } = require('child_process');
+        try {
+          execSync(`taskkill /PID ${backendProcess.pid} /T /F`, { stdio: 'ignore' });
+        } catch (e) {
+          // If taskkill fails, try just killing the process
+          try {
+            backendProcess.kill();
+          } catch (killError) {
+            // Process already dead, ignore
+          }
+        }
       } else {
         backendProcess.kill('SIGTERM');
       }
     } catch (error) {
-      console.error('Error killing backend process:', error);
+      // Silently ignore errors when killing backend
     }
   }
 

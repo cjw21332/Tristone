@@ -10,6 +10,7 @@ from project_routes import project_bp
 from project_progress_routes import progress_bp
 from project_costs_routes import costs_bp
 from inventory_routes import inventory_bp
+from payroll_routes import payroll_bp
 
 app = Flask(__name__)
 CORS(app)
@@ -18,6 +19,7 @@ app.register_blueprint(project_bp, url_prefix='/api')
 app.register_blueprint(progress_bp, url_prefix='/api')
 app.register_blueprint(costs_bp, url_prefix='/api')
 app.register_blueprint(inventory_bp, url_prefix='/api')
+app.register_blueprint(payroll_bp, url_prefix='/api')
 
 SECRET_KEY = os.environ.get('SECRET_KEY', 'tristone-construction-secret-key-2025')
 JWT_EXPIRATION_HOURS = 24

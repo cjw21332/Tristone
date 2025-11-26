@@ -7,6 +7,7 @@ import SuccessModal from '../components/SuccessModal';
 import ErrorModal from '../components/ErrorModal';
 import EditExpenseModal, { ExpenseFormData } from '../components/ExpenseReview/EditExpenseModal';
 import ExportReportModal from '../components/ExportReportModal';
+import ReceiptPreviewModal from '../components/ReceiptPreviewModal';
 
 interface CostEntry {
   _id: string;
@@ -50,6 +51,7 @@ export default function ExpenseReviewApproval() {
     unitCost: '0'
   });
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showReceiptPreviewModal, setShowReceiptPreviewModal] = useState(false);
 
   // Fetch projects from Portfolio Management
   useEffect(() => {
@@ -341,7 +343,7 @@ export default function ExpenseReviewApproval() {
     return (
       <div className="flex h-screen bg-gray-50 overflow-hidden">
         <Sidebar activePage="costs" />
-        <div className="flex-1 ml-[230px] overflow-auto">
+        <div className="flex-1 ml-[280px] overflow-auto">
           <div className="p-8 flex items-center justify-center h-full">
             <div className="flex flex-col items-center gap-3">
               <motion.div
@@ -385,7 +387,7 @@ export default function ExpenseReviewApproval() {
     <div className="flex h-screen bg-gray-50 overflow-hidden">
       <Sidebar activePage="costs" />
 
-      <div className="flex-1 ml-[230px] overflow-auto">
+      <div className="flex-1 ml-[280px] overflow-auto">
         <div className="p-8">
           <motion.div
             initial={{ opacity: 0, y: -20 }}
@@ -559,35 +561,24 @@ export default function ExpenseReviewApproval() {
               </div>
 
               <div className="p-6">
-                {/* Only show receipt section if receipt file exists */}
-                {expenseData.receiptFile && expenseData.receiptFile !== 'No receipt' ? (
-                  <div className="bg-gray-100 rounded-lg p-8 flex flex-col items-center justify-center min-h-[280px] border border-gray-200">
-                    <div className="w-16 h-16 bg-gray-300 rounded-full flex items-center justify-center mb-4">
-                      <svg className="w-8 h-8 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                    </div>
-                    <p className="text-sm text-gray-700 text-center mb-4 font-medium">{expenseData.receiptFile}</p>
-                    <motion.button
-                      onClick={handleDownloadReceipt}
-                      className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-6 py-2 font-semibold text-sm shadow-sm transition-all duration-200"
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                    >
-                      Download Receipt
-                    </motion.button>
+                {/* Receipt Preview Section */}
+                <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-6 border-2 border-blue-200 mb-6">
+                  <div className="flex items-center justify-center mb-4">
+                    <svg className="w-12 h-12 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                    </svg>
                   </div>
-                ) : (
-                  <div className="bg-gray-50 rounded-lg p-8 flex flex-col items-center justify-center min-h-[280px] border-2 border-dashed border-gray-300">
-                    <div className="text-center">
-                      <svg className="w-12 h-12 text-gray-400 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                      <p className="text-sm text-gray-500 font-medium">No receipt uploaded</p>
-                      <p className="text-xs text-gray-400 mt-1">Receipt will appear here when uploaded</p>
-                    </div>
-                  </div>
-                )}
+                  <h4 className="text-lg font-bold text-blue-900 text-center mb-2">Receipt Preview</h4>
+                  <p className="text-sm text-blue-700 text-center mb-4">Click the button below to view and download the receipt for this expense</p>
+                  <motion.button
+                    onClick={() => setShowReceiptPreviewModal(true)}
+                    className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-6 py-3 font-semibold text-sm shadow-md transition-all duration-200"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    View & Download Receipt
+                  </motion.button>
+                </div>
 
                 <div className="mt-6">
                   <h3 className="text-base font-bold text-gray-900 mb-3">Current Status:</h3>
@@ -682,6 +673,12 @@ export default function ExpenseReviewApproval() {
       <ExportReportModal
         isOpen={showExportModal}
         onClose={() => setShowExportModal(false)}
+        data={expenseData}
+      />
+
+      <ReceiptPreviewModal
+        isOpen={showReceiptPreviewModal}
+        onClose={() => setShowReceiptPreviewModal(false)}
         data={expenseData}
       />
     </div>

@@ -663,7 +663,7 @@ export default function ProjectProgress() {
     <div className="flex h-screen bg-gray-50 overflow-hidden">
       <Sidebar activePage="portfolio" />
 
-      <div className="flex-1 ml-[230px] overflow-hidden flex flex-col">
+      <div className="flex-1 ml-[280px] overflow-hidden flex flex-col">
         <div className="p-6 pb-4 flex items-center justify-between">
           <motion.div
             initial={{ opacity: 0, y: -20 }}
