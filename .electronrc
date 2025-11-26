@@ -1,0 +1,32 @@
+// .electronrc configuration file
+// This file helps configure Electron behavior
+
+module.exports = {
+  // Development settings
+  devServer: {
+    host: 'localhost',
+    port: 5173
+  },
+
+  // Backend settings
+  backend: {
+    host: 'localhost',
+    port: 5000,
+    startupDelay: 2000 // ms to wait for backend to start
+  },
+
+  // Window settings
+  window: {
+    width: 1400,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 768
+  },
+
+  // Security settings
+  security: {
+    contextIsolation: true,
+    sandbox: true,
+    nodeIntegration: false
+  }
+};
