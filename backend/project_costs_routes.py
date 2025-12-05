@@ -79,6 +79,13 @@ def get_project_costs():
             item['_id'] = str(item['_id'])
             if 'project_id' in item and isinstance(item['project_id'], ObjectId):
                 item['project_id'] = str(item['project_id'])
+            # Ensure date is properly serialized
+            if 'date' in item and isinstance(item['date'], datetime):
+                item['date'] = item['date'].isoformat()
+            if 'created_at' in item and isinstance(item['created_at'], datetime):
+                item['created_at'] = item['created_at'].isoformat()
+            if 'updated_at' in item and isinstance(item['updated_at'], datetime):
+                item['updated_at'] = item['updated_at'].isoformat()
 
         return jsonify({
             'success': True,
@@ -188,6 +195,13 @@ def get_project_cost(cost_id):
         cost['_id'] = str(cost['_id'])
         if 'project_id' in cost and isinstance(cost['project_id'], ObjectId):
             cost['project_id'] = str(cost['project_id'])
+        # Ensure date is properly serialized
+        if 'date' in cost and isinstance(cost['date'], datetime):
+            cost['date'] = cost['date'].isoformat()
+        if 'created_at' in cost and isinstance(cost['created_at'], datetime):
+            cost['created_at'] = cost['created_at'].isoformat()
+        if 'updated_at' in cost and isinstance(cost['updated_at'], datetime):
+            cost['updated_at'] = cost['updated_at'].isoformat()
 
         return jsonify({
             'success': True,

@@ -1,21 +1,24 @@
 {
   "name": "tristone-construction",
+  "description": "Tristone Construction Services - Desktop Application",
+  "author": "Tristone Development Team",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "main": "electron/main.cjs",
   "homepage": "./",
   "scripts": {
     "dev": "vite",
+    "dev:electron": "npm-run-all -p dev electron-wait",
+    "electron-dev": "npm-run-all -p dev electron-wait",
+    "electron-wait": "node wait-for-dev.cjs && electron .",
     "build": "vite build",
+    "build:electron": "npm run build && electron-builder",
+    "start": "electron .",
+    "electron": "electron .",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "electron": "electron .",
-    "electron-dev": "npm-run-all -p dev wait-for-dev",
-    "wait-for-dev": "node wait-for-dev.cjs",
-    "electron-build": "npm run build && electron-builder",
-    "electron-preview": "npm run build && npm run electron"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",
@@ -62,13 +65,10 @@
     },
     "win": {
       "target": [
-        "nsis",
         "portable"
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      ],
+      "certificateFile": null,
+      "certificatePassword": null
     }
   }
 }

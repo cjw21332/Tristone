@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, ChevronDown, MoreVertical, Edit2, Trash2, Loader } from 'lucide-react';
 import Sidebar from '../../components/Layout/Sidebar';
 import AddEmployeeModal, { EmployeeData } from '../../components/EmployeesPayroll/AddEmployeeModal';
+import AddTimeEntryModal, { TimeEntryData } from '../../components/EmployeesPayroll/AddTimeEntryModal';
 import PayrollPreviewModal from '../../components/EmployeesPayroll/PayrollPreviewModal';
 import SuccessModal from '../../components/SuccessModal';
 import ErrorModal from '../../components/ErrorModal';
@@ -21,20 +22,20 @@ interface PayrollEntry {
   employeeName: string;
   position: string;
   rate: number;
-  daysWorked: number;
-  overtimeHours: number;
-  overtimeRate: number;
+  hoursWorked: number;
   totalPay: number;
   dateAdded: string;
+  daysWorked?: number;
+  overtimeHours?: number;
+  overtimeRate?: number;
 }
 
 interface TimeEntry {
   _id: string;
   employeeName: string;
   position: string;
-  daysWorked: number;
-  overtimeHours: number;
-  overtimeRate: number;
+  project: string;
+  hoursWorked: number;
   timeIn: string;
   timeOut: string;
   dateAdded: string;
@@ -55,12 +56,29 @@ const POSITIONS = [
 
 const API_BASE = 'http://localhost:5000/api';
 
+// Helper function to format time from ISO string to HH:MM AM/PM
+const formatTimeDisplay = (timeString: string): string => {
+  try {
+    const date = new Date(timeString);
+    const hours = date.getHours();
+    const minutes = date.getMinutes();
+    const ampm = hours >= 12 ? 'PM' : 'AM';
+    const displayHours = hours % 12 || 12;
+    const displayMinutes = minutes.toString().padStart(2, '0');
+    return `${displayHours}:${displayMinutes} ${ampm}`;
+  } catch (error) {
+    console.error('Error formatting time:', error);
+    return timeString;
+  }
+};
+
 export default function EmployeesPayroll() {
   // State management
   const [activeTab, setActiveTab] = useState<'employees' | 'timeinout' | 'payroll'>('employees');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [payrollEntries, setPayrollEntries] = useState<PayrollEntry[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   
   const [loading, setLoading] = useState(false);
   const [openActionMenu, setOpenActionMenu] = useState<string | null>(null);
@@ -70,19 +88,12 @@ export default function EmployeesPayroll() {
   const [isAddTimeModalOpen, setIsAddTimeModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingPayrollId, setEditingPayrollId] = useState<string | null>(null);
+  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
+  const [isEditEmployeeModalOpen, setIsEditEmployeeModalOpen] = useState(false);
+  const [selectedTimeEntry, setSelectedTimeEntry] = useState<TimeEntry | null>(null);
+  const [isTimeEntryDetailModalOpen, setIsTimeEntryDetailModalOpen] = useState(false);
   
   // Form states
-  const [timeFormData, setTimeFormData] = useState({
-    employeeId: '',
-    employeeName: '',
-    position: '',
-    daysWorked: '',
-    overtimeHours: '',
-    overtimeRate: '',
-    timeIn: '',
-    timeOut: ''
-  });
-
   const [payrollFormData, setPayrollFormData] = useState({
     employeeId: '',
     employeeName: '',
@@ -129,29 +140,36 @@ export default function EmployeesPayroll() {
       
       // Create payroll view combining employees + their time entry data
       const payrollView: PayrollEntry[] = employeesList.map(emp => {
-        // Find time entry for this employee
-        const timeEntry = timeData.find((t: TimeEntry) => t.employeeName === emp.name);
+        // Find time entries for this employee and sum hours
+        const empTimeEntries = timeData.filter((t: TimeEntry) => t.employeeName === emp.name);
+        const totalHours = empTimeEntries.reduce((sum: number, entry: TimeEntry) => sum + (entry.hoursWorked || 0), 0);
+        
+        // Calculate days worked (unique dates with time entries)
+        const uniqueDays = new Set(empTimeEntries.map(e => new Date(e.timeIn).toDateString()));
+        const daysWorked = uniqueDays.size;
+        
+        // Calculate total pay based on hourly rate
+        const totalPay = emp.rate * totalHours;
         
         return {
           _id: emp._id,
           employeeName: emp.name,
           position: emp.position,
           rate: emp.rate,
-          daysWorked: timeEntry?.daysWorked || 0,
-          overtimeHours: timeEntry?.overtimeHours || 0,
-          overtimeRate: timeEntry?.overtimeRate || 0,
-          totalPay: (emp.rate * (timeEntry?.daysWorked || 0)) + ((timeEntry?.overtimeRate || 0) * (timeEntry?.overtimeHours || 0)),
-          dateAdded: emp.dateAdded
+          hoursWorked: totalHours,
+          totalPay: totalPay,
+          dateAdded: emp.dateAdded,
+          daysWorked: daysWorked,
+          overtimeHours: 0,
+          overtimeRate: 0
         };
       });
-      
+
       setPayrollEntries(payrollView);
     } catch (error) {
       console.error('Error generating payroll entries:', error);
     }
-  };
-
-  // Fetch payroll entries
+  };  // Fetch payroll entries
   const fetchPayroll = async () => {
     try {
       const response = await fetch(`${API_BASE}/payroll`);
@@ -209,6 +227,45 @@ export default function EmployeesPayroll() {
       await fetchEmployees();
     } catch (error) {
       setErrorMessage('Error adding employee: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle edit employee
+  const handleEditEmployeeClick = (employee: Employee) => {
+    setEditingEmployee(employee);
+    setIsEditEmployeeModalOpen(true);
+  };
+
+  // Handle update employee
+  const handleUpdateEmployee = async (employeeData: EmployeeData) => {
+    if (!editingEmployee) return;
+
+    try {
+      setLoading(true);
+      const response = await fetch(`${API_BASE}/employees/${editingEmployee._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: employeeData.name,
+          position: employeeData.position,
+          rate: employeeData.rate
+        })
+      });
+
+      if (!response.ok) throw new Error('Failed to update employee');
+      
+      setSuccessMessage('Employee updated successfully!');
+      setShowSuccessModal(true);
+      setIsEditEmployeeModalOpen(false);
+      setEditingEmployee(null);
+      
+      // Refresh employees list
+      await fetchEmployees();
+    } catch (error) {
+      setErrorMessage('Error updating employee: ' + (error instanceof Error ? error.message : 'Unknown error'));
       setShowErrorModal(true);
     } finally {
       setLoading(false);
@@ -309,60 +366,81 @@ export default function EmployeesPayroll() {
   };
 
   // Handle add time entry
-  const handleAddTimeEntry = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!timeFormData.employeeId || !timeFormData.timeIn || !timeFormData.timeOut) {
-      setErrorMessage('Please fill in all required fields');
-      setShowErrorModal(true);
-      return;
-    }
-
+  const handleAddTimeEntry = async (timeData: TimeEntryData) => {
     try {
       setLoading(true);
+      
+      if (!timeData.employeeId || !timeData.timeIn || !timeData.timeOut) {
+        throw new Error('Please fill in all required fields (Employee, Time In, Time Out)');
+      }
+
       const response = await fetch(`${API_BASE}/time-entries`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          employeeId: timeFormData.employeeId,
-          employeeName: timeFormData.employeeName,
-          position: timeFormData.position,
-          daysWorked: parseInt(timeFormData.daysWorked) || 0,
-          overtimeHours: parseInt(timeFormData.overtimeHours) || 0,
-          overtimeRate: parseFloat(timeFormData.overtimeRate) || 0,
-          timeIn: timeFormData.timeIn,
-          timeOut: timeFormData.timeOut
+          employeeId: timeData.employeeId,
+          employeeName: timeData.employeeName,
+          position: timeData.position,
+          project: timeData.project || 'All Projects',
+          timeIn: timeData.timeIn,
+          timeOut: timeData.timeOut
         })
       });
 
-      if (!response.ok) throw new Error('Failed to add time entry');
+      const responseData = await response.json();
+      
+      if (!response.ok) {
+        throw new Error(responseData.error || 'Failed to add time entry');
+      }
       
       setSuccessMessage('Time entry added successfully!');
       setShowSuccessModal(true);
       
-      // Reset form
-      setTimeFormData({
-        employeeId: '',
-        employeeName: '',
-        position: '',
-        daysWorked: '',
-        overtimeHours: '',
-        overtimeRate: '',
-        timeIn: '',
-        timeOut: ''
-      });
-
-      setIsAddTimeModalOpen(false);
+      // Refresh time entries
       await fetchTimeEntries();
     } catch (error) {
       setErrorMessage('Error adding time entry: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setShowErrorModal(true);
+      throw error; // Re-throw to let modal know there was an error
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle time entry row click
+  const handleTimeEntryClick = (entry: TimeEntry) => {
+    setSelectedTimeEntry(entry);
+    setIsTimeEntryDetailModalOpen(true);
+  };
+
+  // Handle delete time entry from modal
+  const handleDeleteTimeEntryFromModal = async () => {
+    if (!selectedTimeEntry) return;
+    
+    if (!window.confirm('Are you sure you want to delete this time entry?')) return;
+
+    try {
+      setLoading(true);
+      const response = await fetch(`${API_BASE}/time-entries/${selectedTimeEntry._id}`, { method: 'DELETE' });
+      
+      if (!response.ok) throw new Error('Failed to delete time entry');
+      
+      setSuccessMessage('Time entry deleted successfully!');
+      setShowSuccessModal(true);
+      setIsTimeEntryDetailModalOpen(false);
+      setSelectedTimeEntry(null);
+      
+      // Refresh time entries
+      await fetchTimeEntries();
+    } catch (error) {
+      setErrorMessage('Error deleting time entry: ' + (error instanceof Error ? error.message : 'Unknown error'));
       setShowErrorModal(true);
     } finally {
       setLoading(false);
     }
   };
 
-  // Handle delete time entry
+  // Handle delete time entry (legacy, kept for compatibility)
   const handleDeleteTimeEntry = async (entryId: string) => {
     if (!window.confirm('Are you sure you want to delete this time entry?')) return;
 
@@ -396,25 +474,10 @@ export default function EmployeesPayroll() {
     });
   };
 
-  // Handle employee selection for time entry
-  const handleSelectEmployeeForTime = (employee: Employee) => {
-    setTimeFormData({
-      employeeId: employee._id,
-      employeeName: employee.name,
-      position: employee.position,
-      daysWorked: '',
-      overtimeHours: '',
-      overtimeRate: '',
-      timeIn: '',
-      timeOut: ''
-    });
-  };
-
-  // Handle Generate Payroll for selected employees
   // Handle Generate Payroll for selected employees - Show preview first
   const handleGeneratePayroll = async () => {
     if (selectedEmployees.length === 0) {
-      setErrorMessage('Please select at least one employee');
+      setErrorMessage('Please select at least one employee to generate payroll');
       setShowErrorModal(true);
       return;
     }
@@ -429,8 +492,16 @@ export default function EmployeesPayroll() {
         return;
       }
 
+      // Ensure all required fields are present
+      const preparedData = selectedData.map(entry => ({
+        ...entry,
+        daysWorked: entry.daysWorked || 0,
+        overtimeHours: entry.overtimeHours || 0,
+        overtimeRate: entry.overtimeRate || 0
+      }));
+
       // Show preview
-      setPayrollPreviewData(selectedData);
+      setPayrollPreviewData(preparedData);
       setShowPayrollPreview(true);
     } catch (error) {
       setErrorMessage('Error preparing payroll: ' + (error instanceof Error ? error.message : 'Unknown error'));
@@ -454,9 +525,11 @@ export default function EmployeesPayroll() {
             employeeName: entry.employeeName,
             position: entry.position,
             rate: entry.rate,
-            daysWorked: entry.daysWorked,
-            overtimeHours: entry.overtimeHours,
-            overtimeRate: entry.overtimeRate
+            hoursWorked: entry.hoursWorked,
+            totalPay: entry.totalPay,
+            daysWorked: entry.daysWorked || 0,
+            overtimeHours: entry.overtimeHours || 0,
+            overtimeRate: entry.overtimeRate || 0
           };
 
           console.log('Sending payroll data:', payloadData);
@@ -493,18 +566,18 @@ export default function EmployeesPayroll() {
         const message = `Payroll saved successfully for ${successCount} employee${successCount !== 1 ? 's' : ''}${failureCount > 0 ? ` (${failureCount} could not be processed)` : ''}`;
         setSuccessMessage(message);
         setShowSuccessModal(true);
-      } else {
-        const message = errors.length > 0 
-          ? `Payroll could not be processed: ${errors[0]}`
-          : 'Payroll could not be processed';
-        setErrorMessage(message);
+        
+        // Refresh payroll entries
+        if (employees.length > 0) {
+          await generatePayrollEntriesFromEmployees(employees);
+        }
+      } else if (failureCount > 0) {
+        const errorList = errors.join('; ');
+        setErrorMessage(`Failed to save payroll: ${errorList}`);
         setShowErrorModal(true);
       }
-
-      // Refresh time entries to update payroll view
-      await fetchTimeEntries();
     } catch (error) {
-      setErrorMessage('Error saving payroll: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setErrorMessage('Error confirming payroll: ' + (error instanceof Error ? error.message : 'Unknown error'));
       setShowErrorModal(true);
     } finally {
       setLoading(false);
@@ -554,7 +627,7 @@ export default function EmployeesPayroll() {
       doc.text(`Generated: ${new Date().toLocaleDateString()}`, 20, 28);
       
       // Table headers
-      const headers = ['Employee Name', 'Position', 'Rate', 'Days', 'OT Hours', 'Total Pay'];
+      const headers = ['Employee Name', 'Position', 'Rate/Hour', 'Hours Worked', 'Total Pay'];
       const rows: string[][] = [];
       let totalPayroll = 0;
 
@@ -564,8 +637,7 @@ export default function EmployeesPayroll() {
           entry.employeeName,
           entry.position,
           `P${entry.rate.toFixed(2)}`,
-          entry.daysWorked.toString(),
-          entry.overtimeHours.toString(),
+          entry.hoursWorked.toFixed(2),
           formatCurrency(entry.totalPay)
         ]);
       });
@@ -619,7 +691,7 @@ export default function EmployeesPayroll() {
       }
 
       // Prepare CSV data
-      const headers = ['Employee Name', 'Position', 'Rate', 'Days Worked', 'Overtime Hours', 'Overtime Rate', 'Total Pay'];
+      const headers = ['Employee Name', 'Position', 'Rate/Hour', 'Hours Worked', 'Total Pay'];
       const rows: string[][] = [];
       let totalPayroll = 0;
 
@@ -629,9 +701,7 @@ export default function EmployeesPayroll() {
           entry.employeeName,
           entry.position,
           entry.rate.toString(),
-          entry.daysWorked.toString(),
-          entry.overtimeHours.toString(),
-          entry.overtimeRate.toString(),
+          entry.hoursWorked.toFixed(2),
           entry.totalPay.toFixed(2)
         ]);
       });
@@ -668,9 +738,25 @@ export default function EmployeesPayroll() {
   // Calculate totals
   const totalEmployees = employees.length;
   const totalPayroll = payrollEntries.reduce((sum, entry) => sum + entry.totalPay, 0);
-  const totalDaysWorked = payrollEntries.reduce((sum, entry) => sum + entry.daysWorked, 0);
+  const totalHoursWorked = payrollEntries.reduce((sum, entry) => sum + entry.hoursWorked, 0);
 
   const formatCurrency = (value: number) => `P${value.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+
+  // Filter data based on search query
+  const filteredEmployees = employees.filter(emp =>
+    emp.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    emp.position.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const filteredTimeEntries = timeEntries.filter(entry =>
+    entry.employeeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    entry.position.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const filteredPayrollEntries = payrollEntries.filter(entry =>
+    entry.employeeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    entry.position.toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
   return (
     <div className="flex min-h-screen bg-gray-100">
@@ -711,8 +797,8 @@ export default function EmployeesPayroll() {
             transition={{ delay: 0.1 }}
             className="bg-white rounded-lg p-6 shadow-sm border border-gray-200"
           >
-            <p className="text-sm text-gray-600 mb-2">Total Days Worked</p>
-            <p className="text-3xl font-bold text-gray-900">{totalDaysWorked}</p>
+            <p className="text-sm text-gray-600 mb-2">Total Hrs Worked</p>
+            <p className="text-3xl font-bold text-gray-900">{totalHoursWorked.toFixed(2)}</p>
           </motion.div>
 
           <motion.div
@@ -756,10 +842,24 @@ export default function EmployeesPayroll() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
             >
-              <div className="mb-6 flex justify-end">
+              <div className="mb-6 flex justify-between items-center gap-4">
+                <div className="flex-1">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      placeholder="Search by employee name or position..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full px-4 py-2 pl-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent"
+                    />
+                    <svg className="w-5 h-5 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </div>
+                </div>
                 <motion.button
                   onClick={() => setIsAddModalOpen(true)}
-                  className="flex items-center gap-2 bg-[#FA5426] hover:bg-[#E94A1F] text-white px-6 py-3 rounded-lg font-semibold shadow-md transition-all"
+                  className="flex items-center gap-2 bg-[#FA5426] hover:bg-[#E94A1F] text-white px-6 py-2 rounded-lg font-semibold shadow-md transition-all whitespace-nowrap"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                 >
@@ -781,14 +881,14 @@ export default function EmployeesPayroll() {
                       </tr>
                     </thead>
                     <tbody>
-                      {employees.length === 0 ? (
+                      {filteredEmployees.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
-                            No employees found. Click "Add Employee" to create one.
+                            {searchQuery ? 'No employees found matching your search.' : 'No employees found. Click "Add Employee" to create one.'}
                           </td>
                         </tr>
                       ) : (
-                        employees.map((employee) => (
+                        filteredEmployees.map((employee) => (
                           <tr key={employee._id} className="border-b border-gray-200 hover:bg-gray-50 transition-colors">
                             <td className="px-6 py-4 text-sm text-gray-900 font-medium">{employee.name}</td>
                             <td className="px-6 py-4 text-sm text-gray-600">{employee.position}</td>
@@ -797,14 +897,26 @@ export default function EmployeesPayroll() {
                               {new Date(employee.dateAdded).toLocaleDateString()}
                             </td>
                             <td className="px-6 py-4 text-center">
-                              <motion.button
-                                onClick={() => handleDeleteEmployee(employee._id)}
-                                className="text-red-500 hover:text-red-700 transition-colors"
-                                whileHover={{ scale: 1.1 }}
-                                whileTap={{ scale: 0.95 }}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </motion.button>
+                              <div className="flex items-center justify-center gap-3">
+                                <motion.button
+                                  onClick={() => handleEditEmployeeClick(employee)}
+                                  className="text-blue-500 hover:text-blue-700 transition-colors"
+                                  whileHover={{ scale: 1.1 }}
+                                  whileTap={{ scale: 0.95 }}
+                                  title="Edit employee"
+                                >
+                                  <Edit2 className="w-4 h-4" />
+                                </motion.button>
+                                <motion.button
+                                  onClick={() => handleDeleteEmployee(employee._id)}
+                                  className="text-red-500 hover:text-red-700 transition-colors"
+                                  whileHover={{ scale: 1.1 }}
+                                  whileTap={{ scale: 0.95 }}
+                                  title="Delete employee"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </motion.button>
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -824,15 +936,29 @@ export default function EmployeesPayroll() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
             >
-              <div className="mb-6 flex justify-end">
+              <div className="mb-6 flex justify-between items-center gap-4">
+                <div className="flex-1">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      placeholder="Search by employee name or position..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full px-4 py-2 pl-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent"
+                    />
+                    <svg className="w-5 h-5 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </div>
+                </div>
                 <motion.button
                   onClick={() => setIsAddTimeModalOpen(true)}
-                  className="flex items-center gap-2 bg-[#FA5426] hover:bg-[#E94A1F] text-white px-6 py-3 rounded-lg font-semibold shadow-md transition-all"
+                  className="flex items-center gap-2 bg-[#FA5426] hover:bg-[#E94A1F] text-white px-6 py-2 rounded-lg font-semibold shadow-md transition-all whitespace-nowrap"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                 >
                   <Plus className="w-5 h-5" />
-                  Add Time In/Out
+                  Add Time in/Out
                 </motion.button>
               </div>
 
@@ -843,41 +969,40 @@ export default function EmployeesPayroll() {
                       <tr>
                         <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Employee Name</th>
                         <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Position</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Days Worked</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Overtime Hours</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Project</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Date</th>
                         <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Time In</th>
                         <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Time Out</th>
-                        <th className="px-6 py-3 text-center text-xs font-semibold text-gray-600">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {timeEntries.length === 0 ? (
+                      {filteredTimeEntries.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="px-6 py-8 text-center text-gray-500">
-                            No time entries found.
+                          <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
+                            {searchQuery ? 'No time entries found matching your search.' : 'No time entries found.'}
                           </td>
                         </tr>
                       ) : (
-                        timeEntries.map((entry) => (
-                          <tr key={entry._id} className="border-b border-gray-200 hover:bg-gray-50 transition-colors">
-                            <td className="px-6 py-4 text-sm text-gray-900 font-medium">{entry.employeeName}</td>
-                            <td className="px-6 py-4 text-sm text-gray-600">{entry.position}</td>
-                            <td className="px-6 py-4 text-sm text-gray-900">{entry.daysWorked}</td>
-                            <td className="px-6 py-4 text-sm text-gray-900">{entry.overtimeHours}</td>
-                            <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{entry.timeIn}</td>
-                            <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{entry.timeOut}</td>
-                            <td className="px-6 py-4 text-center">
-                              <motion.button
-                                onClick={() => handleDeleteTimeEntry(entry._id)}
-                                className="text-red-500 hover:text-red-700 transition-colors"
-                                whileHover={{ scale: 1.1 }}
-                                whileTap={{ scale: 0.95 }}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </motion.button>
-                            </td>
-                          </tr>
-                        ))
+                        filteredTimeEntries.map((entry) => {
+                          const entryDate = new Date(entry.timeIn);
+                          const dateStr = entryDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+                          
+                          return (
+                            <motion.tr
+                              key={entry._id}
+                              onClick={() => handleTimeEntryClick(entry)}
+                              className="border-b border-gray-200 hover:bg-gray-50 transition-colors cursor-pointer"
+                              whileHover={{ backgroundColor: '#f9fafb' }}
+                            >
+                              <td className="px-6 py-4 text-sm text-gray-900 font-medium">{entry.employeeName}</td>
+                              <td className="px-6 py-4 text-sm text-gray-600">{entry.position}</td>
+                              <td className="px-6 py-4 text-sm text-gray-900">{entry.project || 'Unassigned'}</td>
+                              <td className="px-6 py-4 text-sm text-gray-900">{dateStr}</td>
+                              <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{formatTimeDisplay(entry.timeIn)}</td>
+                              <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{formatTimeDisplay(entry.timeOut)}</td>
+                            </motion.tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -885,130 +1010,116 @@ export default function EmployeesPayroll() {
               </div>
 
               {/* Add Time Entry Modal */}
+              <AddTimeEntryModal
+                isOpen={isAddTimeModalOpen}
+                onClose={() => setIsAddTimeModalOpen(false)}
+                onSubmit={handleAddTimeEntry}
+                employees={employees}
+              />
+
+              {/* Time Entry Detail Modal */}
               <AnimatePresence>
-                {isAddTimeModalOpen && (
-                  <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                {isTimeEntryDetailModalOpen && selectedTimeEntry && (
+                  <>
                     <motion.div
-                      initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                      className="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
-                    >
-                      <div className="bg-gradient-to-r from-[#FA5426] to-[#FF6B3D] px-8 py-6 flex items-center justify-between border-b border-orange-200">
-                        <h2 className="text-2xl font-bold text-white">Add Time In/Out Entry</h2>
-                        <motion.button
-                          onClick={() => setIsAddTimeModalOpen(false)}
-                          className="text-white hover:bg-white hover:bg-opacity-20 p-2 rounded transition-colors"
-                          whileHover={{ scale: 1.1 }}
-                        >
-                          ✕
-                        </motion.button>
-                      </div>
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40"
+                      onClick={() => {
+                        setIsTimeEntryDetailModalOpen(false);
+                        setSelectedTimeEntry(null);
+                      }}
+                    />
+                    <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                        transition={{ duration: 0.3, ease: 'easeOut' }}
+                        className="bg-white rounded-lg shadow-2xl w-full max-w-md"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="p-6">
+                          <h2 className="text-xl font-bold text-gray-900 mb-4">Time Entry Details</h2>
 
-                      <form onSubmit={handleAddTimeEntry} className="p-8 space-y-6">
-                        {/* Employee Selection */}
-                        <div>
-                          <label className="block text-sm font-semibold text-gray-900 mb-3">Select Employee</label>
-                          <div className="grid grid-cols-2 gap-3 max-h-48 overflow-y-auto border border-gray-300 rounded-lg p-3">
-                            {employees.map((emp) => (
-                              <button
-                                key={emp._id}
-                                type="button"
-                                onClick={() => handleSelectEmployeeForTime(emp)}
-                                className={`p-3 border rounded text-left transition-all ${
-                                  timeFormData.employeeId === emp._id
-                                    ? 'bg-[#FA5426] text-white border-[#FA5426]'
-                                    : 'bg-white text-gray-900 border-gray-300 hover:border-[#FA5426]'
-                                }`}
-                              >
-                                <p className="font-semibold">{emp.name}</p>
-                                <p className="text-xs opacity-75">{emp.position}</p>
-                              </button>
-                            ))}
+                          <div className="space-y-4 mb-6">
+                            <div>
+                              <label className="block text-sm font-medium text-gray-600 mb-1">Employee Name</label>
+                              <p className="text-gray-900 font-semibold">{selectedTimeEntry.employeeName}</p>
+                            </div>
+
+                            <div>
+                              <label className="block text-sm font-medium text-gray-600 mb-1">Position</label>
+                              <p className="text-gray-900">{selectedTimeEntry.position}</p>
+                            </div>
+
+                            <div>
+                              <label className="block text-sm font-medium text-gray-600 mb-1">Project</label>
+                              <p className="text-gray-900">{selectedTimeEntry.project || 'Unassigned'}</p>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-sm font-medium text-gray-600 mb-1">Date</label>
+                                <p className="text-gray-900">
+                                  {new Date(selectedTimeEntry.timeIn).toLocaleDateString('en-US', {
+                                    year: 'numeric',
+                                    month: 'short',
+                                    day: 'numeric'
+                                  })}
+                                </p>
+                              </div>
+
+                              <div>
+                                <label className="block text-sm font-medium text-gray-600 mb-1">Hours Worked</label>
+                                <p className="text-blue-600 font-semibold">{selectedTimeEntry.hoursWorked?.toFixed(2) || 0} hrs</p>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-sm font-medium text-gray-600 mb-1">Time In</label>
+                                <p className="text-gray-900 font-semibold">{formatTimeDisplay(selectedTimeEntry.timeIn)}</p>
+                              </div>
+
+                              <div>
+                                <label className="block text-sm font-medium text-gray-600 mb-1">Time Out</label>
+                                <p className="text-gray-900 font-semibold">{formatTimeDisplay(selectedTimeEntry.timeOut)}</p>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3 pt-4 border-t border-gray-200">
+                            <motion.button
+                              type="button"
+                              onClick={() => {
+                                setIsTimeEntryDetailModalOpen(false);
+                                setSelectedTimeEntry(null);
+                              }}
+                              className="flex-1 bg-white hover:bg-gray-50 text-gray-700 font-medium py-2 px-4 rounded border border-gray-300 transition-all duration-200 text-sm"
+                              whileHover={{ scale: 1.02 }}
+                              whileTap={{ scale: 0.98 }}
+                            >
+                              Close
+                            </motion.button>
+
+                            <motion.button
+                              type="button"
+                              onClick={handleDeleteTimeEntryFromModal}
+                              disabled={loading}
+                              className="flex-1 bg-red-500 hover:bg-red-600 disabled:bg-red-300 text-white font-bold py-2 px-4 rounded transition-all duration-200 text-sm shadow-sm"
+                              whileHover={{ scale: 1.02 }}
+                              whileTap={{ scale: 0.98 }}
+                            >
+                              {loading ? 'Deleting...' : 'Delete'}
+                            </motion.button>
                           </div>
                         </div>
-
-                        {/* Time In/Out Fields */}
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-xs font-semibold text-gray-900 mb-1">Time In</label>
-                            <input
-                              type="time"
-                              value={timeFormData.timeIn}
-                              onChange={(e) => setTimeFormData({ ...timeFormData, timeIn: e.target.value })}
-                              className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426]"
-                              required
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-semibold text-gray-900 mb-1">Time Out</label>
-                            <input
-                              type="time"
-                              value={timeFormData.timeOut}
-                              onChange={(e) => setTimeFormData({ ...timeFormData, timeOut: e.target.value })}
-                              className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426]"
-                              required
-                            />
-                          </div>
-                        </div>
-
-                        {/* Other Fields */}
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-xs font-semibold text-gray-900 mb-1">Days Worked</label>
-                            <input
-                              type="number"
-                              value={timeFormData.daysWorked}
-                              onChange={(e) => setTimeFormData({ ...timeFormData, daysWorked: e.target.value })}
-                              className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426]"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-semibold text-gray-900 mb-1">Overtime Hours</label>
-                            <input
-                              type="number"
-                              value={timeFormData.overtimeHours}
-                              onChange={(e) => setTimeFormData({ ...timeFormData, overtimeHours: e.target.value })}
-                              className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426]"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-900 mb-1">Overtime Rate</label>
-                          <input
-                            type="number"
-                            value={timeFormData.overtimeRate}
-                            onChange={(e) => setTimeFormData({ ...timeFormData, overtimeRate: e.target.value })}
-                            className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426]"
-                          />
-                        </div>
-
-                        {/* Action Buttons */}
-                        <div className="flex gap-3 pt-6">
-                          <motion.button
-                            type="button"
-                            onClick={() => setIsAddTimeModalOpen(false)}
-                            className="flex-1 px-6 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold rounded transition-all"
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                          >
-                            Cancel
-                          </motion.button>
-                          <motion.button
-                            type="submit"
-                            disabled={loading}
-                            className="flex-1 px-6 py-2 bg-[#FA5426] hover:bg-[#E94A1F] text-white font-semibold rounded flex items-center justify-center gap-2 disabled:opacity-50"
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                          >
-                            {loading && <Loader className="w-4 h-4 animate-spin" />}
-                            Submit
-                          </motion.button>
-                        </div>
-                      </form>
-                    </motion.div>
-                  </div>
+                      </motion.div>
+                    </div>
+                  </>
                 )}
               </AnimatePresence>
             </motion.div>
@@ -1022,6 +1133,22 @@ export default function EmployeesPayroll() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
             >
+              {/* Search Bar */}
+              <div className="mb-6">
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Search by employee name or position..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full px-4 py-2 pl-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent"
+                  />
+                  <svg className="w-5 h-5 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </div>
+              </div>
+
               {/* Top Controls */}
               <div className="mb-6 flex justify-between items-center">
                 <div>
@@ -1078,22 +1205,20 @@ export default function EmployeesPayroll() {
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Employee Name</th>
                         <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Position</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Rate</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Days Worked</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Overtime Hours</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Overtime Rate</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Rate/Hour</th>
+                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Hours Worked</th>
                         <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Total Pay</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {payrollEntries.length === 0 ? (
+                      {filteredPayrollEntries.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="px-6 py-8 text-center text-gray-500">
-                            No payroll entries found.
+                          <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
+                            {searchQuery ? 'No payroll entries found matching your search.' : 'No payroll entries found.'}
                           </td>
                         </tr>
                       ) : (
-                        payrollEntries.map((entry) => (
+                        filteredPayrollEntries.map((entry) => (
                           <tr 
                             key={entry._id} 
                             className={`border-b border-gray-200 transition-colors ${
@@ -1117,9 +1242,7 @@ export default function EmployeesPayroll() {
                             <td className="px-6 py-4 text-sm text-gray-900 font-medium">{entry.employeeName}</td>
                             <td className="px-6 py-4 text-sm text-gray-600">{entry.position}</td>
                             <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{formatCurrency(entry.rate)}</td>
-                            <td className="px-6 py-4 text-sm text-gray-900">{entry.daysWorked}</td>
-                            <td className="px-6 py-4 text-sm text-gray-900">{entry.overtimeHours}</td>
-                            <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{formatCurrency(entry.overtimeRate)}</td>
+                            <td className="px-6 py-4 text-sm text-blue-600 font-medium">{entry.hoursWorked.toFixed(2)} hrs</td>
                             <td className="px-6 py-4 text-sm font-bold text-[#FA5426]">{formatCurrency(entry.totalPay)}</td>
                           </tr>
                         ))
@@ -1145,9 +1268,26 @@ export default function EmployeesPayroll() {
 
       {/* Modals */}
       <AddEmployeeModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onSubmit={handleAddEmployee}
+        isOpen={isAddModalOpen || isEditEmployeeModalOpen}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setIsEditEmployeeModalOpen(false);
+          setEditingEmployee(null);
+        }}
+        onSubmit={isEditEmployeeModalOpen && editingEmployee ? handleUpdateEmployee : handleAddEmployee}
+        editMode={isEditEmployeeModalOpen && editingEmployee !== null}
+        initialData={editingEmployee ? {
+          name: editingEmployee.name,
+          position: editingEmployee.position,
+          rate: editingEmployee.rate
+        } : undefined}
+      />
+
+      <AddTimeEntryModal
+        isOpen={isAddTimeModalOpen}
+        onClose={() => setIsAddTimeModalOpen(false)}
+        onSubmit={handleAddTimeEntry}
+        employees={employees}
       />
 
       <PayrollPreviewModal

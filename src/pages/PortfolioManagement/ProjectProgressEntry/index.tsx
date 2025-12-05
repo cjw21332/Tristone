@@ -63,7 +63,7 @@ export default function ProjectProgressEntry() {
             className="flex-shrink-0"
           >
             <img
-              src="/Logo for dashboard copy.png"
+              src="/for-login-logo.png"
               alt="TRI-STONE Construction Services"
               className="h-10 sm:h-12 w-auto"
             />

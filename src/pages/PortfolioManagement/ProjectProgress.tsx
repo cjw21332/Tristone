@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, MoreVertical, Edit2, Trash2, ArrowLeft, Folder, FileText, Image as ImageIcon, Upload } from 'lucide-react';
+import { Plus, MoreVertical, Edit2, Trash2, ArrowLeft, Folder, FileText, Image as ImageIcon, Upload, X } from 'lucide-react';
 import Sidebar from '../../components/Layout/Sidebar';
 import AddEntryModal from '../../components/PortfolioManagement/ProjectProgress/AddEntryModal';
 import RenameModal from '../../components/PortfolioManagement/ProjectProgress/RenameModal';
@@ -63,6 +63,10 @@ export default function ProjectProgress() {
   const [progressReports, setProgressReports] = useState<ProgressReport[]>([]);
   const [isLoadingReports, setIsLoadingReports] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
+
+  const [isStatusEditModalOpen, setIsStatusEditModalOpen] = useState(false);
+  const [selectedStatus, setSelectedStatus] = useState<string>(project?.status || 'Ongoing');
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
   const [files, setFiles] = useState<FileItem[]>([
     { id: '1', name: 'Agreements', type: 'folder', dateModified: '1 October 2025' },
@@ -343,6 +347,47 @@ export default function ProjectProgress() {
       const errorMessage = err instanceof Error ? err.message : 'Failed to delete item';
       alert(`Error: ${errorMessage}`);
       console.error('Error deleting item:', err);
+    }
+  };
+
+  const handleUpdateStatus = async () => {
+    if (!project || !projectId) return;
+
+    setIsUpdatingStatus(true);
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/projects/${projectId}/status`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            status: selectedStatus
+          })
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Failed to update status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      if (data.success) {
+        // Update the project status
+        project.status = selectedStatus;
+        setIsStatusEditModalOpen(false);
+        alert('Project status updated successfully!');
+      } else {
+        throw new Error(data.message || 'Failed to update status');
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to update status';
+      alert(`Error: ${errorMessage}`);
+      console.error('Error updating status:', err);
+    } finally {
+      setIsUpdatingStatus(false);
     }
   };
 
@@ -765,10 +810,25 @@ export default function ProjectProgress() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.4 }}
-              className="bg-white rounded-md border border-gray-300 p-4"
+              className="bg-white rounded-md border border-gray-300 p-4 flex items-center justify-between"
             >
-              <label className="block text-xs font-medium text-gray-600 mb-2">Status</label>
-              <p className="text-base font-bold text-gray-900">{project.status}</p>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-2">Status</label>
+                <p className="text-base font-bold text-gray-900">{project.status}</p>
+              </div>
+              <motion.button
+                type="button"
+                onClick={() => {
+                  setSelectedStatus(project.status);
+                  setIsStatusEditModalOpen(true);
+                }}
+                className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md flex items-center gap-2 px-3 py-2 font-bold text-xs shadow-sm transition-all duration-200 cursor-pointer"
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+              >
+                <Edit2 className="w-4 h-4" strokeWidth={2.5} />
+                Edit
+              </motion.button>
             </motion.div>
           </div>
 
@@ -1175,6 +1235,76 @@ export default function ProjectProgress() {
                 </div>
               </motion.div>
             </div>
+
+            {/* Status Edit Modal */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: isStatusEditModalOpen ? 1 : 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className={`fixed inset-0 bg-black/50 flex items-center justify-center z-50 ${
+                isStatusEditModalOpen ? 'pointer-events-auto' : 'pointer-events-none'
+              }`}
+              onClick={() => !isUpdatingStatus && setIsStatusEditModalOpen(false)}
+            >
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: isStatusEditModalOpen ? 1 : 0.9, opacity: isStatusEditModalOpen ? 1 : 0 }}
+                exit={{ scale: 0.9, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+                  <h3 className="text-lg font-bold text-gray-900">Update Project Status</h3>
+                  <button
+                    onClick={() => !isUpdatingStatus && setIsStatusEditModalOpen(false)}
+                    className="text-gray-400 hover:text-gray-600 transition-colors"
+                    disabled={isUpdatingStatus}
+                  >
+                    <X className="w-5 h-5" strokeWidth={2} />
+                  </button>
+                </div>
+
+                <div className="p-6">
+                  <label className="block text-sm font-medium text-gray-900 mb-3">
+                    Select New Status
+                  </label>
+                  <select
+                    value={selectedStatus}
+                    onChange={(e) => setSelectedStatus(e.target.value)}
+                    disabled={isUpdatingStatus}
+                    className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-lg focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm appearance-none bg-white pr-10 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                  >
+                    <option value="Ongoing">Ongoing</option>
+                    <option value="Completed">Completed</option>
+                    <option value="On Hold">On Hold</option>
+                  </select>
+
+                  <div className="flex items-center justify-end gap-3 mt-6">
+                    <motion.button
+                      onClick={() => setIsStatusEditModalOpen(false)}
+                      disabled={isUpdatingStatus}
+                      className="px-6 py-2.5 bg-white hover:bg-gray-50 text-gray-700 font-medium rounded-lg border border-gray-300 transition-all duration-200 text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      Cancel
+                    </motion.button>
+
+                    <motion.button
+                      onClick={handleUpdateStatus}
+                      disabled={isUpdatingStatus || selectedStatus === project.status}
+                      className="px-6 py-2.5 bg-[#FA5426] hover:bg-[#E94A1F] text-white font-bold rounded-lg shadow-md transition-all duration-200 text-sm disabled:bg-gray-400 disabled:cursor-not-allowed"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      {isUpdatingStatus ? 'Updating...' : 'Update Status'}
+                    </motion.button>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
           </>
         )}
       </AnimatePresence>

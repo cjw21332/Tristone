@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X } from 'lucide-react';
+import { X, ChevronDown } from 'lucide-react';
+import { PROJECT_CATEGORIES } from '../../constants/projectCategories';
 
 interface AddProjectModalProps {
   isOpen: boolean;
@@ -18,6 +19,7 @@ export interface ProjectData {
   deadline: string;
   siteLocation: string;
   description: string;
+  category?: string;
 }
 
 export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = false, initialData }: AddProjectModalProps) {
@@ -27,7 +29,8 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
     startDate: '',
     deadline: '',
     siteLocation: '',
-    description: ''
+    description: '',
+    category: 'Residential Projects'
   });
 
   // Update form data when modal opens with initial data
@@ -41,7 +44,8 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
         startDate: '',
         deadline: '',
         siteLocation: '',
-        description: ''
+        description: '',
+        category: 'Residential Projects'
       });
     }
   }, [isOpen, editMode, initialData]);
@@ -128,7 +132,8 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
             client: formData.client,
             startDate: formData.startDate,
             endDate: formData.deadline,
-            description: formData.description
+            description: formData.description,
+            category: formData.category || 'Residential Projects'
           })
         });
       }
@@ -161,7 +166,8 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
       startDate: '',
       deadline: '',
       siteLocation: '',
-      description: ''
+      description: '',
+      category: 'Residential Projects'
     });
     onClose();
   };
@@ -229,6 +235,25 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
                       className="w-full px-3 py-2 rounded border border-gray-300 focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm"
                       required
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-900 mb-1.5">
+                      Project Category
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={formData.category || 'Residential Projects'}
+                        onChange={(e) => handleChange('category', e.target.value)}
+                        className="w-full px-3 py-2 rounded border border-gray-300 focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm appearance-none bg-white pr-10"
+                        required
+                      >
+                        {PROJECT_CATEGORIES.map(category => (
+                          <option key={category} value={category}>{category}</option>
+                        ))}
+                      </select>
+                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">

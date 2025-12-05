@@ -136,9 +136,9 @@ export default function WeeklyExpensesOutput() {
             transition={{ duration: 0.4 }}
           >
             <img
-              src="/Logo for dashboard copy.png"
+              src="/for-login-logo.png"
               alt="TRI-STONE Construction Services"
-              className="h-14 w-auto"
+              className="h-20 w-auto drop-shadow-lg"
             />
           </motion.div>
 

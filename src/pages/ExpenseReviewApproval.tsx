@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ChevronDown, Plus, Check, X, AlertCircle, ArrowLeft } from 'lucide-react';
+import { ChevronDown, Plus, Check, X, AlertCircle, ArrowLeft, Trash2 } from 'lucide-react';
 import Sidebar from '../components/Layout/Sidebar';
 import SuccessModal from '../components/SuccessModal';
 import ErrorModal from '../components/ErrorModal';
@@ -19,7 +19,7 @@ interface CostEntry {
   unit: string;
   unit_cost: number;
   total: number;
-  status: 'Approved' | 'Pending' | 'Rejected';
+  status: 'Approved' | 'Pending' | 'Rejected' | 'Paid';
 }
 
 export default function ExpenseReviewApproval() {
@@ -34,7 +34,7 @@ export default function ExpenseReviewApproval() {
   const [selectProject, setSelectProject] = useState('Select Project');
   const [dataRange, setDataRange] = useState('Data Range');
   const [category, setCategory] = useState('Category');
-  const [currentStatus, setCurrentStatus] = useState<'Approved' | 'Pending' | 'Rejected'>('Pending');
+  const [currentStatus, setCurrentStatus] = useState<'Approved' | 'Pending' | 'Rejected' | 'Paid'>('Pending');
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
@@ -157,18 +157,19 @@ export default function ExpenseReviewApproval() {
   };
 
   const expenseData = {
+    project_name: expenseFormData.projectName,
     projectName: expenseFormData.projectName,
-    date: expenseFormData.date
-      ? new Date(expenseFormData.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-      : '',
+    date: expenseFormData.date,
     type: expenseFormData.type,
     category: expenseFormData.category,
     material: expenseFormData.material,
-    quantity: `${expenseFormData.quantity} ${expenseFormData.unit}`,
-    unitCost: '₱' + parseFloat(expenseFormData.unitCost).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    totalAmount: '₱' + calculateTotal().toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    status: currentStatus,
-    receiptFile: 'receipt_cement_oct15.jpeg'
+    quantity: expenseFormData.quantity,
+    unit: expenseFormData.unit,
+    unit_cost: parseFloat(expenseFormData.unitCost) || 0,
+    unitCost: parseFloat(expenseFormData.unitCost) || 0,
+    total: calculateTotal(),
+    totalAmount: calculateTotal(),
+    status: currentStatus
   };
 
   const handleReject = async () => {
@@ -269,8 +270,100 @@ export default function ExpenseReviewApproval() {
     }
   };
 
+  const handlePaid = async () => {
+    if (!costId) {
+      setErrorMessage('Cost entry ID not found');
+      setShowErrorModal(true);
+      return;
+    }
+
+    if (currentStatus === 'Paid') {
+      setErrorMessage('This expense has already been marked as paid.');
+      setShowErrorModal(true);
+      return;
+    }
+
+    try {
+      const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          status: 'Paid'
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to update status: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        setCurrentStatus('Paid');
+        setSuccessMessage('Expense has been marked as paid successfully and saved to the database.');
+        setShowSuccessModal(true);
+        // Auto-redirect after 2 seconds
+        setTimeout(() => {
+          navigate('/project-costs-receipts', { replace: true });
+        }, 2000);
+      } else {
+        throw new Error(data.message || 'Failed to update expense status');
+      }
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Failed to mark expense as paid';
+      console.error('Error marking expense as paid:', err);
+      setErrorMessage(errorMsg);
+      setShowErrorModal(true);
+    }
+  };
+
   const handleEdit = () => {
     setIsEditModalOpen(true);
+  };
+
+  const handleDelete = async () => {
+    if (!costId) {
+      setErrorMessage('Cost entry ID not found');
+      setShowErrorModal(true);
+      return;
+    }
+
+    if (!window.confirm('Are you sure you want to delete this expense? This action cannot be undone.')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to delete expense: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        setSuccessMessage('Expense has been deleted successfully.');
+        setShowSuccessModal(true);
+        // Auto-redirect after 2 seconds
+        setTimeout(() => {
+          navigate('/project-costs-receipts', { replace: true });
+        }, 2000);
+      } else {
+        throw new Error(data.message || 'Failed to delete expense');
+      }
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Failed to delete expense';
+      console.error('Error deleting expense:', err);
+      setErrorMessage(errorMsg);
+      setShowErrorModal(true);
+    }
   };
 
   const handleEditSubmit = async (updatedData: ExpenseFormData) => {
@@ -408,78 +501,34 @@ export default function ExpenseReviewApproval() {
               </motion.button>
             </div>
 
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="relative">
-                  <select
-                    value={selectProject}
-                    onChange={(e) => setSelectProject(e.target.value)}
-                    className="appearance-none bg-white border border-gray-300 rounded-md px-4 py-2 pr-10 text-sm text-gray-700 cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[140px]"
-                  >
-                    {projects.map(project => (
-                      <option key={project} value={project}>{project}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
-                </div>
+            <div className="flex items-center justify-end gap-8">
+              <motion.button
+                onClick={handleNewProject}
+                className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-6 py-2.5 font-bold text-sm shadow-md transition-all duration-200 flex items-center gap-2 whitespace-nowrap"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                <Plus className="w-4 h-4" strokeWidth={2.5} />
+                New Project
+              </motion.button>
 
-                <div className="relative">
-                  <select
-                    value={dataRange}
-                    onChange={(e) => setDataRange(e.target.value)}
-                    className="appearance-none bg-white border border-gray-300 rounded-md px-4 py-2 pr-10 text-sm text-gray-700 cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[140px]"
-                  >
-                    <option value="Data Range">Data Range</option>
-                    <option value="Last 7 Days">Last 7 Days</option>
-                    <option value="Last 30 Days">Last 30 Days</option>
-                    <option value="Last 3 Months">Last 3 Months</option>
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
-                </div>
+              <motion.button
+                onClick={handleViewSummary}
+                className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-6 py-2.5 font-bold text-sm shadow-md transition-all duration-200 whitespace-nowrap"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                View Summary
+              </motion.button>
 
-                <div className="relative">
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="appearance-none bg-white border border-gray-300 rounded-md px-4 py-2 pr-10 text-sm text-gray-700 cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[140px]"
-                  >
-                    {categories.map(cat => (
-                      <option key={cat} value={cat}>{cat}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <motion.button
-                  onClick={handleNewProject}
-                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200 flex items-center gap-2"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  <Plus className="w-4 h-4" strokeWidth={2.5} />
-                  New Project
-                </motion.button>
-
-                <motion.button
-                  onClick={handleViewSummary}
-                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  View Summary
-                </motion.button>
-
-                <motion.button
-                  onClick={handleExportReport}
-                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  Export Report
-                </motion.button>
-              </div>
+              <motion.button
+                onClick={handleExportReport}
+                className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-6 py-2.5 font-bold text-sm shadow-md transition-all duration-200 whitespace-nowrap"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                Export Report
+              </motion.button>
             </div>
           </motion.div>
 
@@ -587,12 +636,16 @@ export default function ExpenseReviewApproval() {
                       ? 'bg-green-100 border-green-300'
                       : currentStatus === 'Rejected'
                       ? 'bg-red-100 border-red-300'
+                      : currentStatus === 'Paid'
+                      ? 'bg-blue-100 border-blue-300'
                       : 'bg-yellow-100 border-yellow-300'
                   }`}>
                     {currentStatus === 'Approved' ? (
                       <Check className="w-5 h-5 mr-2 text-green-700" strokeWidth={2.5} />
                     ) : currentStatus === 'Rejected' ? (
                       <X className="w-5 h-5 mr-2 text-red-700" strokeWidth={2.5} />
+                    ) : currentStatus === 'Paid' ? (
+                      <Check className="w-5 h-5 mr-2 text-blue-700" strokeWidth={2.5} />
                     ) : (
                       <AlertCircle className="w-5 h-5 mr-2 text-yellow-700" strokeWidth={2.5} />
                     )}
@@ -601,6 +654,8 @@ export default function ExpenseReviewApproval() {
                         ? 'text-green-700'
                         : currentStatus === 'Rejected'
                         ? 'text-red-700'
+                        : currentStatus === 'Paid'
+                        ? 'text-blue-700'
                         : 'text-yellow-700'
                     }`}>{currentStatus}</span>
                   </div>
@@ -635,16 +690,37 @@ export default function ExpenseReviewApproval() {
                 >
                   Approve
                 </motion.button>
+
+                <motion.button
+                  onClick={handlePaid}
+                  className="bg-[#3B82F6] hover:bg-[#2563EB] text-white rounded-md px-8 py-2 font-semibold text-sm shadow-sm transition-all duration-200"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                >
+                  Paid
+                </motion.button>
               </div>
 
-              <motion.button
-                onClick={handleEdit}
-                className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-10 py-2 font-semibold text-sm shadow-sm transition-all duration-200"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                Edit
-              </motion.button>
+              <div className="flex items-center gap-3">
+                <motion.button
+                  onClick={handleEdit}
+                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md px-10 py-2 font-semibold text-sm shadow-sm transition-all duration-200"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                >
+                  Edit
+                </motion.button>
+
+                <motion.button
+                  onClick={handleDelete}
+                  className="bg-[#EF4444] hover:bg-[#DC2626] text-white rounded-md px-6 py-2 font-semibold text-sm shadow-sm transition-all duration-200 flex items-center gap-2"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Delete
+                </motion.button>
+              </div>
             </div>
           </motion.div>
         </div>

@@ -1,10 +1,11 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ChevronDown, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import Sidebar from '../components/Layout/Sidebar';
 import SuccessModal from '../components/SuccessModal';
 import ErrorModal from '../components/ErrorModal';
+import { generateExpenseSummaryPDF, generateExpenseSummaryExcel } from '../utils/expenseSummaryGenerator';
 
 interface ExpenseCategory {
   category: string;
@@ -148,38 +149,58 @@ export default function ExpenseSummary() {
     navigate('/project-costs-receipts');
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
     if (groupedExpenses.length === 0) {
       setErrorMessage('No expenses to export. Please adjust your filters.');
       setShowErrorModal(true);
       return;
     }
 
-    const dataToExport = {
-      filters: { project: selectProject, dateRange: dataRange, category },
-      expenses: groupedExpenses,
-      subtotal
-    };
-    console.log('Exporting to PDF:', dataToExport);
-    setSuccessMessage(`Exporting ${groupedExpenses.length} categories to PDF\nSubtotal: ₱${subtotal.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`);
-    setShowSuccessModal(true);
+    try {
+      const dataToExport = {
+        expenses: groupedExpenses,
+        subtotal,
+        generatedDate: new Date().toISOString()
+      };
+
+      await generateExpenseSummaryPDF(dataToExport, `expense-summary-${new Date().toISOString().split('T')[0]}.pdf`);
+
+      setSuccessMessage('Expense Summary PDF exported successfully!');
+      setShowSuccessModal(true);
+
+      setTimeout(() => setShowSuccessModal(false), 3000);
+    } catch (error) {
+      console.error('Error exporting PDF:', error);
+      setErrorMessage('Failed to export PDF. Please try again.');
+      setShowErrorModal(true);
+    }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (groupedExpenses.length === 0) {
       setErrorMessage('No expenses to export. Please adjust your filters.');
       setShowErrorModal(true);
       return;
     }
 
-    const dataToExport = {
-      filters: { project: selectProject, dateRange: dataRange, category },
-      expenses: groupedExpenses,
-      subtotal
-    };
-    console.log('Exporting to Excel:', dataToExport);
-    setSuccessMessage(`Exporting ${groupedExpenses.length} categories to Excel\nSubtotal: ₱${subtotal.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`);
-    setShowSuccessModal(true);
+    try {
+      const dataToExport = {
+        expenses: groupedExpenses,
+        subtotal,
+        generatedDate: new Date().toISOString()
+      };
+
+      await generateExpenseSummaryExcel(dataToExport, `expense-summary-${new Date().toISOString().split('T')[0]}.xlsx`);
+
+      setSuccessMessage('Expense Summary Excel exported successfully!');
+      setShowSuccessModal(true);
+
+      setTimeout(() => setShowSuccessModal(false), 3000);
+    } catch (error) {
+      console.error('Error exporting Excel:', error);
+      setErrorMessage('Failed to export Excel. Please try again.');
+      setShowErrorModal(true);
+    }
   };
 
   return (
@@ -207,68 +228,24 @@ export default function ExpenseSummary() {
               </motion.button>
             </div>
 
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="relative">
-                  <select
-                    value={selectProject}
-                    onChange={(e) => setSelectProject(e.target.value)}
-                    className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[180px]"
-                  >
-                    {projects.map(project => (
-                      <option key={project} value={project}>{project}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
-                </div>
+            <div className="flex items-center justify-end gap-6">
+              <motion.button
+                onClick={handleExportPDF}
+                className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                Export to PDF
+              </motion.button>
 
-                <div className="relative">
-                  <select
-                    value={dataRange}
-                    onChange={(e) => setDataRange(e.target.value)}
-                    className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[180px]"
-                  >
-                    <option value="All Time">All Time</option>
-                    <option value="Last 7 Days">Last 7 Days</option>
-                    <option value="Last 30 Days">Last 30 Days</option>
-                    <option value="Last 3 Months">Last 3 Months</option>
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
-                </div>
-
-                <div className="relative">
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="appearance-none bg-white border-2 border-gray-300 rounded-lg px-4 py-2.5 pr-10 text-sm text-gray-700 font-medium cursor-pointer hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 min-w-[180px]"
-                  >
-                    {categories.map(cat => (
-                      <option key={cat} value={cat}>{cat}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 pointer-events-none" />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <motion.button
-                  onClick={handleExportPDF}
-                  className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  Export to PDF
-                </motion.button>
-
-                <motion.button
-                  onClick={handleExportExcel}
-                  className="bg-green-700 hover:bg-green-800 text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  Export to Excel
-                </motion.button>
-              </div>
+              <motion.button
+                onClick={handleExportExcel}
+                className="bg-green-700 hover:bg-green-800 text-white rounded-lg px-5 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                Export to Excel
+              </motion.button>
             </div>
           </motion.div>
 

@@ -1,9 +1,11 @@
 import { useState, useMemo, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronDown, Trash2, Edit2 } from 'lucide-react';
+import { ChevronDown, Trash2, Edit2, Plus, MoreVertical } from 'lucide-react';
 import Sidebar from '../../components/Layout/Sidebar';
 import AddInventoryModal, { InventoryFormData } from '../../components/InventoryMaterials/AddInventoryModal';
 import EditInventoryModal, { EditInventoryFormData, InventoryItem } from '../../components/InventoryMaterials/EditInventoryModal';
+import MaterialsAdjustmentModal, { AdjustmentData } from '../../components/InventoryMaterials/MaterialsAdjustmentModal';
+import AdjustmentHistoryModal from '../../components/InventoryMaterials/AdjustmentHistoryModal';
 
 interface InventoryItemData {
   _id: string;
@@ -50,7 +52,11 @@ export default function InventoryMaterials() {
   const [activeTab, setActiveTab] = useState<'beginning' | 'inout' | 'ending' | 'total'>('beginning');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isAdjustmentModalOpen, setIsAdjustmentModalOpen] = useState(false);
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
+  const [selectedItemForAdjustment, setSelectedItemForAdjustment] = useState<InventoryItemData | null>(null);
+  const [adjustmentHistory, setAdjustmentHistory] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filterCategory, setFilterCategory] = useState('All Categories');
   const [filterProject, setFilterProject] = useState('All Projects');
@@ -89,7 +95,14 @@ export default function InventoryMaterials() {
         if (response.ok) {
           const data = await response.json();
           if (data.success && Array.isArray(data.items)) {
-            setInventoryItems(data.items);
+            // Ensure all items have beginning_quantity from database
+            const itemsWithBeginning = data.items.map((item: InventoryItemData) => ({
+              ...item,
+              beginning_quantity: item.beginning_quantity !== undefined && item.beginning_quantity !== null
+                ? item.beginning_quantity
+                : item.quantity_on_hand
+            }));
+            setInventoryItems(itemsWithBeginning);
 
             // Extract unique categories
             const uniqueCategories = [...new Set(data.items.map((item: any) => item.category))];
@@ -232,6 +245,62 @@ export default function InventoryMaterials() {
     } catch (err) {
       console.error('Error deleting inventory item:', err);
       alert('Failed to delete inventory item');
+    }
+  };
+
+  const handleAdjustMaterials = (item: InventoryItemData) => {
+    setSelectedItemForAdjustment(item);
+    setIsAdjustmentModalOpen(true);
+  };
+
+  const handleViewHistory = async (item: InventoryItemData) => {
+    setSelectedItemForAdjustment(item);
+    
+    try {
+      const response = await fetch(`http://localhost:5000/api/inventory/${item._id}/adjustment-history`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) {
+          setAdjustmentHistory(data.adjustment_history || []);
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching adjustment history:', err);
+    }
+    
+    setIsHistoryModalOpen(true);
+  };
+
+  const handleMaterialsAdjustment = async (adjustmentData: AdjustmentData) => {
+    try {
+      const response = await fetch(`http://localhost:5000/api/inventory/${adjustmentData.itemId}/adjust-quantity`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: adjustmentData.type,
+          quantity: adjustmentData.quantity,
+          reason: adjustmentData.reason
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) {
+          // Refresh inventory
+          const response = await fetch('http://localhost:5000/api/inventory');
+          if (response.ok) {
+            const updatedData = await response.json();
+            if (updatedData.success) {
+              setInventoryItems(updatedData.items);
+              setIsAdjustmentModalOpen(false);
+              alert(`Materials ${adjustmentData.type === 'in' ? 'added' : 'removed'} successfully!`);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Error adjusting materials:', err);
+      alert('Failed to adjust materials');
     }
   };
 
@@ -531,7 +600,11 @@ export default function InventoryMaterials() {
                         </td>
                         {activeTab === 'beginning' && (
                           <td className="py-4 px-6 text-center">
-                            <span className="text-sm text-gray-900">{item.beginning_quantity}</span>
+                            <span className="text-sm font-semibold text-gray-900">
+                              {item.beginning_quantity !== undefined && item.beginning_quantity !== null 
+                                ? item.beginning_quantity 
+                                : item.quantity_on_hand}
+                            </span>
                           </td>
                         )}
                         {activeTab === 'inout' && (
@@ -593,6 +666,24 @@ export default function InventoryMaterials() {
                         <td className="py-4 px-6 text-center">
                           <div className="flex items-center justify-center gap-2">
                             <motion.button
+                              onClick={() => handleAdjustMaterials(item)}
+                              className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                              whileHover={{ scale: 1.1 }}
+                              whileTap={{ scale: 0.95 }}
+                              title="Adjust Materials In/Out"
+                            >
+                              <Plus className="w-4 h-4" />
+                            </motion.button>
+                            <motion.button
+                              onClick={() => handleViewHistory(item)}
+                              className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                              whileHover={{ scale: 1.1 }}
+                              whileTap={{ scale: 0.95 }}
+                              title="View History"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </motion.button>
+                            <motion.button
                               onClick={() => handleEditItem(item)}
                               className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                               whileHover={{ scale: 1.1 }}
@@ -641,6 +732,27 @@ export default function InventoryMaterials() {
           initialData={selectedItem}
         />
       )}
+
+      <MaterialsAdjustmentModal
+        isOpen={isAdjustmentModalOpen}
+        onClose={() => {
+          setIsAdjustmentModalOpen(false);
+          setSelectedItemForAdjustment(null);
+        }}
+        onSubmit={handleMaterialsAdjustment}
+        itemData={selectedItemForAdjustment}
+      />
+
+      <AdjustmentHistoryModal
+        isOpen={isHistoryModalOpen}
+        onClose={() => {
+          setIsHistoryModalOpen(false);
+          setSelectedItemForAdjustment(null);
+          setAdjustmentHistory([]);
+        }}
+        itemData={selectedItemForAdjustment}
+        adjustmentHistory={adjustmentHistory}
+      />
     </div>
   );
 }

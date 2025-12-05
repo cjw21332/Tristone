@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
+import { PROJECT_CATEGORIES } from '../../constants/projectCategories';
 
 interface EditExpenseModalProps {
   isOpen: boolean;
@@ -23,22 +24,7 @@ export interface ExpenseFormData {
 
 const EXPENSE_TYPES = ['Materials', 'Equipment', 'Labor', 'Subcontractor', 'Other'];
 
-const CATEGORIES = [
-  'Civil Works',
-  'Steelworks',
-  'Carpentry',
-  'Masonry',
-  'Plumbing',
-  'Electrical',
-  'Mechanical',
-  'Structural Steel Work',
-  'Aluminum/Glass Work',
-  'Excavation/Hauling',
-  'Roofing',
-  'Painting',
-  'Tools & Equipment',
-  'Payroll'
-];
+// Use PROJECT_CATEGORIES from constants
 
 export default function EditExpenseModal({ isOpen, onClose, onSubmit, initialData, projects = [] }: EditExpenseModalProps) {
   const [formData, setFormData] = useState<ExpenseFormData>(initialData);
@@ -155,7 +141,7 @@ export default function EditExpenseModal({ isOpen, onClose, onSubmit, initialDat
                         className="w-full px-3 py-2 border-2 border-[#FA5426] rounded focus:outline-none focus:ring-0 focus:border-[#FA5426] text-sm text-gray-700 appearance-none bg-white pr-10"
                         required
                       >
-                        {CATEGORIES.map(category => (
+                        {PROJECT_CATEGORIES.map(category => (
                           <option key={category} value={category}>{category}</option>
                         ))}
                       </select>

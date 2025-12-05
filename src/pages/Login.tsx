@@ -47,14 +47,14 @@ function Login() {
       <div className="absolute inset-0 bg-[url('/bg.jpg')] bg-cover bg-center"></div>
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm"></div>
 
-      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col items-center justify-center min-h-screen">
+      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col items-center justify-center min-h-screen">
 
-        <div className="text-center mb-6 sm:mb-8 animate-fadeIn">
+        <div className="text-center mb-3 animate-fadeIn">
           <div className="inline-flex items-center justify-center">
             <img
-              src="/logo on the log in copy.png"
+              src="/for-login-logo.png"
               alt="TRI-STONE Construction Services"
-              className="h-20 sm:h-24 md:h-28 w-auto drop-shadow-2xl"
+              className="h-28 sm:h-32 w-auto drop-shadow-2xl"
             />
           </div>
         </div>

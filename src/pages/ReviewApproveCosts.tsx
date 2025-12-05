@@ -11,7 +11,7 @@ interface ExpenseItem {
   date?: string;
   hasReceipt: boolean;
   amount: number;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'paid';
 }
 
 const mockExpenses: ExpenseItem[] = [
@@ -62,6 +62,14 @@ export default function ReviewApproveCosts() {
     );
   };
 
+  const handlePaid = (id: string) => {
+    setExpenses(prev =>
+      prev.map(exp =>
+        exp.id === id ? { ...exp, status: 'paid' as const } : exp
+      )
+    );
+  };
+
   const handleViewDetails = (id: string) => {
     console.log('View details for expense:', id);
   };
@@ -73,6 +81,10 @@ export default function ReviewApproveCosts() {
       startDate,
       endDate
     });
+  };
+
+  const handleViewSummary = () => {
+    console.log('View Summary clicked');
   };
 
   const handleExportPDF = () => {
@@ -93,9 +105,9 @@ export default function ReviewApproveCosts() {
             transition={{ duration: 0.4 }}
           >
             <img
-              src="/Logo for dashboard copy.png"
+              src="/for-login-logo.png"
               alt="TRI-STONE Construction Services"
-              className="h-12 w-auto"
+              className="h-20 w-auto drop-shadow-lg"
             />
           </motion.div>
 
@@ -122,145 +134,50 @@ export default function ReviewApproveCosts() {
           </motion.button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <motion.div
-            className="space-y-6"
-            initial={{ opacity: 0, x: -30 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-          >
-            <div className="bg-white rounded-2xl shadow-md p-8 border border-gray-200">
-              <h2 className="text-2xl font-bold text-gray-900 mb-6">Generate Expense Report</h2>
+        <div className="mb-6">
+          <div className="flex items-center gap-4">
+            <motion.button
+              onClick={handleExportPDF}
+              className="bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-lg px-6 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              New Project
+            </motion.button>
 
-              <div className="space-y-5">
-                <div>
-                  <label className="block text-sm font-bold text-gray-900 mb-2">
-                    Project Filter
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={projectFilter}
-                      onChange={(e) => setProjectFilter(e.target.value)}
-                      className="w-full px-4 py-3 border-2 border-[#FA5426] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FA5426] appearance-none bg-white text-gray-900 cursor-pointer"
-                    >
-                      <option>All project</option>
-                      <option>Building A</option>
-                      <option>Building B</option>
-                      <option>Building C</option>
-                    </select>
-                    <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none" />
-                  </div>
-                </div>
+            <motion.button
+              onClick={handleViewSummary}
+              className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-lg px-6 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              View Summary
+            </motion.button>
 
-                <div>
-                  <label className="block text-sm font-bold text-gray-900 mb-2">
-                    Report Period
-                  </label>
-                  <input
-                    type="text"
-                    value={reportPeriod}
-                    onChange={(e) => setReportPeriod(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-[#FA5426] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FA5426] text-gray-900"
-                    placeholder=""
-                  />
-                </div>
+            <motion.button
+              onClick={handleExportExcel}
+              className="bg-[#15803D] hover:bg-[#166534] text-white rounded-lg px-6 py-2.5 font-bold text-sm shadow-md transition-all duration-200"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              Export Report
+            </motion.button>
+          </div>
+        </div>
 
-                <div>
-                  <label className="block text-sm font-bold text-gray-900 mb-2">
-                    Start Date (Custom Range)
-                  </label>
-                  <input
-                    type="text"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    onFocus={(e) => {
-                      e.target.type = 'date';
-                    }}
-                    onBlur={(e) => {
-                      if (!e.target.value) {
-                        e.target.type = 'text';
-                      }
-                    }}
-                    className="w-full px-4 py-3 border-2 border-[#FA5426] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FA5426] text-gray-900"
-                    placeholder="DD/MM/YYY"
-                  />
-                </div>
+        <div className="grid grid-cols-1 gap-6">
+          <div className="bg-white rounded-2xl shadow-md p-8 border border-gray-200">
+            <h2 className="text-2xl font-bold text-gray-900 mb-6">Review and Approve Costs</h2>
 
-                <div>
-                  <label className="block text-sm font-bold text-gray-900 mb-2">
-                    End Date (Custom Range)
-                  </label>
-                  <input
-                    type="text"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    onFocus={(e) => {
-                      e.target.type = 'date';
-                    }}
-                    onBlur={(e) => {
-                      if (!e.target.value) {
-                        e.target.type = 'text';
-                      }
-                    }}
-                    className="w-full px-4 py-3 border-2 border-[#FA5426] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FA5426] text-gray-900"
-                    placeholder="DD/MM/YYY"
-                  />
-                </div>
-
-                <motion.button
-                  onClick={handleGenerateReport}
-                  className="w-full bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-full px-6 py-3.5 font-bold text-sm shadow-md transition-all duration-200"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
+            <div className="space-y-4">
+              {expenses.map((expense, index) => (
+                <motion.div
+                  key={expense.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3, delay: 0.4 + index * 0.1 }}
+                  className="bg-gray-50 rounded-xl p-6 border-2 border-gray-200 hover:border-gray-300 transition-all duration-200"
                 >
-                  Generate Report
-                </motion.button>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl shadow-md p-8 border border-gray-200">
-              <h2 className="text-2xl font-bold text-gray-900 mb-6">Choose Export Format</h2>
-
-              <div className="space-y-4">
-                <motion.button
-                  onClick={handleExportPDF}
-                  className="w-full bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-full px-6 py-3.5 font-bold text-sm shadow-md transition-all duration-200"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  Export as PDF
-                </motion.button>
-
-                <motion.button
-                  onClick={handleExportExcel}
-                  className="w-full bg-[#15803D] hover:bg-[#166534] text-white rounded-full px-6 py-3.5 font-bold text-sm shadow-md transition-all duration-200"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  Export as Excel (XLSX)
-                </motion.button>
-              </div>
-            </div>
-          </motion.div>
-
-          <motion.div
-            className="lg:col-span-2"
-            initial={{ opacity: 0, x: 30 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-          >
-            <div className="bg-white rounded-2xl shadow-md p-8 border border-gray-200">
-              <h2 className="text-2xl font-bold text-gray-900 mb-6">Review and Approve Costs</h2>
-
-              <div className="space-y-4">
-                {expenses.map((expense, index) => (
-                  <motion.div
-                    key={expense.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, delay: 0.4 + index * 0.1 }}
-                    className="bg-gray-50 rounded-xl p-6 border-2 border-gray-200 hover:border-gray-300 transition-all duration-200"
-                  >
                     <div className="flex items-center justify-between">
                       <div className="flex-1">
                         <h3 className="text-lg font-bold text-gray-900 mb-1">
@@ -315,6 +232,23 @@ export default function ReviewApproveCosts() {
                           </span>
                         )}
 
+                        {expense.status === 'approved' && (
+                          <motion.button
+                            onClick={() => handlePaid(expense.id)}
+                            className="bg-gray-600 hover:bg-gray-700 text-white rounded-full px-6 py-2 font-bold text-sm shadow-md transition-all duration-200"
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                          >
+                            Paid
+                          </motion.button>
+                        )}
+
+                        {expense.status === 'paid' && (
+                          <span className="bg-gray-100 text-gray-700 px-6 py-2 rounded-full font-bold text-sm">
+                            Paid
+                          </span>
+                        )}
+
                         <motion.button
                           onClick={() => handleViewDetails(expense.id)}
                           className="bg-blue-600 hover:bg-blue-700 text-white rounded-full px-6 py-2 font-bold text-sm shadow-md transition-all duration-200"
@@ -336,9 +270,8 @@ export default function ReviewApproveCosts() {
                     </div>
                   </motion.div>
                 ))}
-              </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
     </div>

@@ -1,14 +1,51 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import ErrorModal from '../components/ErrorModal';
 
 function ForgotPassword() {
   const navigate = useNavigate();
   const [hoveredButton, setHoveredButton] = useState<'otp' | 'security' | null>(null);
+  const [isRequestingOTP, setIsRequestingOTP] = useState(false);
+  const [errorModal, setErrorModal] = useState({ isOpen: false, message: '', title: 'Error' });
 
-  const handleMethodSelect = (method: 'otp' | 'security') => {
+  const handleMethodSelect = async (method: 'otp' | 'security') => {
     if (method === 'otp') {
-      navigate('/verify-otp');
+      setIsRequestingOTP(true);
+      try {
+        // Request OTP from backend
+        const response = await fetch('http://localhost:5000/api/request-otp', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            email: 'waletcharlesjames3@gmail.com'
+          })
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+          // Navigate to OTP verification page
+          navigate('/verify-otp', { state: { email: result.email } });
+        } else {
+          setErrorModal({
+            isOpen: true,
+            title: 'OTP Request Failed',
+            message: result.message || 'Unable to send OTP. Please try again.'
+          });
+        }
+      } catch (err) {
+        console.error('Error requesting OTP:', err);
+        setErrorModal({
+          isOpen: true,
+          title: 'Connection Error',
+          message: 'Failed to request OTP. Please check your connection and try again.'
+        });
+      } finally {
+        setIsRequestingOTP(false);
+      }
     } else {
       navigate('/security-question');
     }
@@ -23,19 +60,19 @@ function ForgotPassword() {
       <div className="absolute inset-0 bg-[url('/bg.jpg')] bg-cover bg-center"></div>
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"></div>
 
-      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col items-center justify-center min-h-screen">
+      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col items-center justify-center min-h-screen">
 
         <motion.div
-          className="text-center mb-8"
+          className="text-center mb-4"
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
         >
           <div className="inline-flex items-center justify-center">
             <img
-              src="/logo on the log in copy.png"
+              src="/for-login-logo.png"
               alt="TRI-STONE Construction Services"
-              className="h-20 sm:h-24 w-auto drop-shadow-2xl"
+              className="h-28 sm:h-32 w-auto drop-shadow-2xl"
             />
           </div>
         </motion.div>
@@ -63,18 +100,20 @@ function ForgotPassword() {
                 onClick={() => handleMethodSelect('otp')}
                 onMouseEnter={() => setHoveredButton('otp')}
                 onMouseLeave={() => setHoveredButton(null)}
-                className="w-full bg-[#FA5426] hover:bg-[#E94A1F] text-white font-bold py-4 px-6 rounded-lg transition-all duration-300 transform hover:scale-[1.02] hover:shadow-xl active:scale-[0.98]"
+                disabled={isRequestingOTP}
+                className="w-full bg-[#FA5426] hover:bg-[#E94A1F] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-4 px-6 rounded-lg transition-all duration-300 transform hover:scale-[1.02] hover:shadow-xl active:scale-[0.98]"
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.98 }}
               >
-                Send OTP
+                {isRequestingOTP ? 'Sending OTP...' : 'Send OTP'}
               </motion.button>
 
               <motion.button
                 onClick={() => handleMethodSelect('security')}
                 onMouseEnter={() => setHoveredButton('security')}
                 onMouseLeave={() => setHoveredButton(null)}
-                className="w-full bg-[#FA5426] hover:bg-[#E94A1F] text-white font-bold py-4 px-6 rounded-lg transition-all duration-300 transform hover:scale-[1.02] hover:shadow-xl active:scale-[0.98]"
+                disabled={isRequestingOTP}
+                className="w-full bg-[#FA5426] hover:bg-[#E94A1F] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-4 px-6 rounded-lg transition-all duration-300 transform hover:scale-[1.02] hover:shadow-xl active:scale-[0.98]"
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.98 }}
               >
@@ -105,6 +144,13 @@ function ForgotPassword() {
           </p>
         </motion.div>
       </div>
+
+      <ErrorModal
+        isOpen={errorModal.isOpen}
+        onClose={() => setErrorModal({ isOpen: false, message: '', title: 'Error' })}
+        message={errorModal.message}
+        title={errorModal.title}
+      />
     </div>
   );
 }

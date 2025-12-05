@@ -87,7 +87,7 @@ def get_projects():
 def add_project():
     """
     Create a new project
-    Expected JSON: projectName, location, client, startDate, endDate, description
+    Expected JSON: projectName, location, client, startDate, endDate, description, category (optional)
     """
     try:
         data = request.get_json()
@@ -118,6 +118,7 @@ def add_project():
             'startDate': data['startDate'],
             'endDate': data['endDate'],
             'description': data['description'].strip(),
+            'category': data.get('category', 'Residential Projects'),  # Add category with default
             'status': 'Ongoing',
             'progress_entries': [],  # Initialize empty progress entries array
             'createdAt': datetime.utcnow(),
@@ -186,6 +187,8 @@ def update_project(project_id):
             update_data['description'] = data['description'].strip()
         if 'status' in data:
             update_data['status'] = data['status']
+        if 'category' in data:
+            update_data['category'] = data['category']
 
         result = projects_collection.update_one(
             {'_id': ObjectId(project_id)},

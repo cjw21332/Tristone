@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Upload, ChevronDown } from 'lucide-react';
+import { PROJECT_CATEGORIES } from '../../constants/projectCategories';
 
 interface NewProjectModalProps {
   isOpen: boolean;
@@ -75,20 +76,7 @@ const UNIT_BY_EXPENSE_TYPE: Record<string, typeof UNITS> = {
   'Other': UNITS
 };
 
-const CATEGORIES = [
-  'Civil Works',
-  'Steelworks',
-  'Carpentry',
-  'Masonry',
-  'Plumbing',
-  'Electrical',
-  'Mechanical',
-  'Structural Steel Work',
-  'Aluminum/Glass Work',
-  'Excavation/Hauling',
-  'Roofing',
-  'Payroll'
-];
+// Use PROJECT_CATEGORIES from constants
 
 export default function NewProjectModal({ isOpen, onClose, onSubmit, projects = [] }: NewProjectModalProps) {
   const [formData, setFormData] = useState<ProjectFormData>({
@@ -284,7 +272,7 @@ export default function NewProjectModal({ isOpen, onClose, onSubmit, projects = 
                         required
                       >
                         <option value="">Select Category</option>
-                        {CATEGORIES.map(category => (
+                        {PROJECT_CATEGORIES.map(category => (
                           <option key={category} value={category}>{category}</option>
                         ))}
                       </select>

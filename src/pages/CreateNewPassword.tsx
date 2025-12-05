@@ -48,16 +48,16 @@ function CreateNewPassword() {
       <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col items-center justify-center min-h-screen">
 
         <motion.div
-          className="text-center mb-8"
+          className="text-center mb-4"
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
         >
           <div className="inline-flex items-center justify-center">
             <img
-              src="/logo on the log in copy.png"
+              src="/for-login-logo.png"
               alt="TRI-STONE Construction Services"
-              className="h-20 sm:h-24 w-auto drop-shadow-2xl"
+              className="h-24 sm:h-28 w-auto drop-shadow-2xl"
             />
           </div>
         </motion.div>

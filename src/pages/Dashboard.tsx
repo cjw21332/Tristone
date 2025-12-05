@@ -114,9 +114,9 @@ export default function Dashboard() {
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 mb-10">
             <div className="flex items-center">
               <img
-                src="/Logo for dashboard copy.png"
+                src="/for-sidebar-logo.png"
                 alt="TRI-STONE Construction Services"
-                className="h-14 w-auto"
+                className="h-24 w-auto drop-shadow-lg"
               />
             </div>
 

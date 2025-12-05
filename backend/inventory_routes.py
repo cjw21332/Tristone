@@ -151,6 +151,7 @@ def create_inventory_item():
             'materials_in': 0,
             'materials_out': 0,
             'total_amount': float(data['quantity_on_hand']) * float(data['unit_cost']),
+            'adjustment_history': [],
             'created_at': datetime.utcnow(),
             'updated_at': datetime.utcnow()
         }
@@ -548,4 +549,55 @@ def get_next_item_code(category):
         return jsonify({
             'success': False,
             'message': f'An error occurred while generating item code: {str(e)}'
+        }), 500
+
+@inventory_bp.route('/inventory/<item_id>/adjustment-history', methods=['GET'])
+def get_adjustment_history(item_id):
+    """
+    Get the complete adjustment history for an inventory item
+    """
+    try:
+        if not validate_object_id(item_id):
+            return jsonify({
+                'success': False,
+                'message': 'Invalid item ID'
+            }), 400
+
+        db = get_db_connection()
+        inventory_collection = db['inventory']
+
+        item = inventory_collection.find_one({'_id': ObjectId(item_id)})
+
+        if not item:
+            return jsonify({
+                'success': False,
+                'message': 'Inventory item not found'
+            }), 404
+
+        adjustment_history = item.get('adjustment_history', [])
+        
+        # Sort by timestamp descending (newest first)
+        sorted_history = sorted(
+            adjustment_history,
+            key=lambda x: x.get('timestamp', datetime.utcnow()),
+            reverse=True
+        )
+
+        return jsonify({
+            'success': True,
+            'item_id': str(item['_id']),
+            'item_code': item.get('item_code'),
+            'item_description': item.get('item_description'),
+            'beginning_quantity': item.get('beginning_quantity', 0),
+            'materials_in': item.get('materials_in', 0),
+            'materials_out': item.get('materials_out', 0),
+            'quantity_on_hand': item.get('quantity_on_hand', 0),
+            'adjustment_history': sorted_history,
+            'total_adjustments': len(adjustment_history)
+        }), 200
+
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'An error occurred while fetching adjustment history: {str(e)}'
         }), 500

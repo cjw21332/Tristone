@@ -21,6 +21,8 @@ import ExpenseSummary from './pages/ExpenseSummary';
 import ExpenseReviewApproval from './pages/ExpenseReviewApproval';
 import InventoryMaterials from './pages/InventoryMaterials';
 import ReportsAnalytics from './pages/ReportsAnalytics';
+import ComprehensiveReports from './pages/ReportsAnalytics/Comprehensive';
+import Contacts from './pages/Contacts';
 
 function App() {
   return (
@@ -47,6 +49,8 @@ function App() {
           <Route path="/expense-review-approval" element={<ProtectedRoute><ExpenseReviewApproval /></ProtectedRoute>} />
           <Route path="/inventory-materials" element={<ProtectedRoute><InventoryMaterials /></ProtectedRoute>} />
           <Route path="/reports-analytics" element={<ProtectedRoute><ReportsAnalytics /></ProtectedRoute>} />
+          <Route path="/reports-comprehensive" element={<ProtectedRoute><ComprehensiveReports /></ProtectedRoute>} />
+          <Route path="/contacts" element={<ProtectedRoute><Contacts /></ProtectedRoute>} />
         </Routes>
       </Router>
     </AuthProvider>

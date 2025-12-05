@@ -90,6 +90,8 @@ const waitForServer = (url, maxAttempts = 30) => {
 
 // Create the browser window
 const createWindow = async () => {
+  const iconPath = path.join(__dirname, '..', 'assets', 'icon.png');
+  
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -103,7 +105,13 @@ const createWindow = async () => {
       sandbox: true,
       v8CacheOptions: 'none'
     },
-    icon: path.join(__dirname, '..', 'assets', 'icon.png')
+    icon: iconPath,
+    show: false // Don't show the window until ready
+  });
+
+  // Show window when ready
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
   });
 
   // Disable GPU acceleration to prevent cache errors
@@ -140,10 +148,14 @@ const createWindow = async () => {
 // Application event handlers
 app.on('ready', async () => {
   try {
-    // Set the app icon for Windows taskbar
+    // Set the app name and icon for Windows taskbar
     if (process.platform === 'win32') {
-      app.setAppUserModelId('Tristone Construction Services');
+      // This ensures the icon appears correctly in Windows taskbar
+      app.setAppUserModelId('Tristone.ConstructionServices');
     }
+    
+    // Set app name for all platforms
+    app.setName('Tristone Construction Services');
     
     // Start backend before creating window
     await startBackend();

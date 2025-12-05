@@ -5,9 +5,7 @@ interface PayrollEntry {
   employeeName: string;
   position: string;
   rate: number;
-  daysWorked: number;
-  overtimeHours: number;
-  overtimeRate: number;
+  hoursWorked: number;
   totalPay: number;
   dateAdded: string;
 }
@@ -28,10 +26,7 @@ export const generatePayrollPDF = (payrollEntries: PayrollEntry[], filename?: st
 
     // Calculate totals
     const totalPayroll = payrollEntries.reduce((sum, entry) => sum + entry.totalPay, 0);
-    const totalDaysWorked = payrollEntries.reduce((sum, entry) => sum + entry.daysWorked, 0);
-    const totalOvertimeHours = payrollEntries.reduce((sum, entry) => sum + entry.overtimeHours, 0);
-    const totalRegularPay = payrollEntries.reduce((sum, entry) => sum + (entry.rate * entry.daysWorked), 0);
-    const totalOTPay = payrollEntries.reduce((sum, entry) => sum + (entry.overtimeRate * entry.overtimeHours), 0);
+    const totalHoursWorked = payrollEntries.reduce((sum, entry) => sum + entry.hoursWorked, 0);
 
     let yPosition = margin;
 
@@ -83,38 +78,27 @@ export const generatePayrollPDF = (payrollEntries: PayrollEntry[], filename?: st
     doc.setFontSize(10);
     doc.text(payrollEntries.length.toString(), margin + 2, summaryY + 8);
 
-    // Box 2: Total Days Worked
+    // Box 2: Total Hours Worked
     doc.setFillColor(220, 252, 231);
     doc.setDrawColor(20, 83, 45);
     doc.rect(margin + boxWidth + 3, summaryY, boxWidth, boxHeight, 'FD');
     doc.setTextColor(20, 83, 45);
     doc.setFont('Helvetica', 'bold');
     doc.setFontSize(8);
-    doc.text('Total Days Worked', margin + boxWidth + 5, summaryY + 3);
+    doc.text('Total Hours Worked', margin + boxWidth + 5, summaryY + 3);
     doc.setFontSize(10);
-    doc.text(totalDaysWorked.toString(), margin + boxWidth + 5, summaryY + 8);
+    doc.text(totalHoursWorked.toFixed(2), margin + boxWidth + 5, summaryY + 8);
 
-    // Box 3: Total OT Hours
-    doc.setFillColor(254, 243, 199);
-    doc.setDrawColor(102, 51, 0);
-    doc.rect(margin + (boxWidth + 3) * 2, summaryY, boxWidth, boxHeight, 'FD');
-    doc.setTextColor(102, 51, 0);
-    doc.setFont('Helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.text('Total OT Hours', margin + (boxWidth + 3) * 2 + 2, summaryY + 3);
-    doc.setFontSize(10);
-    doc.text(totalOvertimeHours.toString(), margin + (boxWidth + 3) * 2 + 2, summaryY + 8);
-
-    // Box 4: Total Payroll
+    // Box 3: Total Payroll
     doc.setFillColor(254, 230, 217);
     doc.setDrawColor(250, 84, 38);
-    doc.rect(margin + (boxWidth + 3) * 3, summaryY, boxWidth, boxHeight, 'FD');
+    doc.rect(margin + (boxWidth + 3) * 2, summaryY, boxWidth, boxHeight, 'FD');
     doc.setTextColor(250, 84, 38);
     doc.setFont('Helvetica', 'bold');
     doc.setFontSize(8);
-    doc.text('Total Payroll', margin + (boxWidth + 3) * 3 + 2, summaryY + 3);
+    doc.text('Total Payroll', margin + (boxWidth + 3) * 2 + 2, summaryY + 3);
     doc.setFontSize(10);
-    doc.text(formatCurrency(totalPayroll), margin + (boxWidth + 3) * 3 + 2, summaryY + 8);
+    doc.text(formatCurrency(totalPayroll), margin + (boxWidth + 3) * 2 + 2, summaryY + 8);
 
     yPosition = summaryY + boxHeight + 10;
 
@@ -124,15 +108,11 @@ export const generatePayrollPDF = (payrollEntries: PayrollEntry[], filename?: st
 
     // Column definitions
     const columns = [
-      { header: 'Employee Name', width: 28, align: 'left' as const },
-      { header: 'Position', width: 22, align: 'left' as const },
-      { header: 'Daily Rate', width: 18, align: 'right' as const },
-      { header: 'Days', width: 14, align: 'right' as const },
-      { header: 'OT Hours', width: 14, align: 'right' as const },
-      { header: 'OT Rate', width: 18, align: 'right' as const },
-      { header: 'Regular Pay', width: 22, align: 'right' as const },
-      { header: 'OT Pay', width: 20, align: 'right' as const },
-      { header: 'Total Pay', width: 24, align: 'right' as const }
+      { header: 'Employee Name', width: 35, align: 'left' as const },
+      { header: 'Position', width: 28, align: 'left' as const },
+      { header: 'Rate/Hour', width: 22, align: 'right' as const },
+      { header: 'Hours Worked', width: 22, align: 'right' as const },
+      { header: 'Total Pay', width: 30, align: 'right' as const }
     ];
 
     // Table Header
@@ -204,47 +184,30 @@ export const generatePayrollPDF = (payrollEntries: PayrollEntry[], filename?: st
       doc.rect(tableMargin, yPosition, tableWidth, rowHeight);
 
       xPos = tableMargin;
-      const regularPay = entry.rate * entry.daysWorked;
-      const otPay = entry.overtimeRate * entry.overtimeHours;
+      const totalPay = entry.rate * entry.hoursWorked;
 
       // Employee Name
       doc.setTextColor(0, 0, 0);
       doc.setFont('Helvetica', 'normal');
-      doc.text(entry.employeeName.substring(0, 18), xPos + 1, yPosition + 4.2);
+      doc.text(entry.employeeName.substring(0, 20), xPos + 1, yPosition + 4.2);
       xPos += columns[0].width;
 
       // Position
-      doc.text(entry.position.substring(0, 15), xPos + 1, yPosition + 4.2);
+      doc.text(entry.position.substring(0, 18), xPos + 1, yPosition + 4.2);
       xPos += columns[1].width;
 
-      // Daily Rate
+      // Rate/Hour
       doc.text(formatCurrency(entry.rate), xPos + columns[2].width - 1, yPosition + 4.2, { align: 'right' });
       xPos += columns[2].width;
 
-      // Days Worked
-      doc.text(entry.daysWorked.toString(), xPos + columns[3].width - 1, yPosition + 4.2, { align: 'right' });
+      // Hours Worked
+      doc.text(entry.hoursWorked.toFixed(2), xPos + columns[3].width - 1, yPosition + 4.2, { align: 'right' });
       xPos += columns[3].width;
-
-      // OT Hours
-      doc.text(entry.overtimeHours.toString(), xPos + columns[4].width - 1, yPosition + 4.2, { align: 'right' });
-      xPos += columns[4].width;
-
-      // OT Rate
-      doc.text(formatCurrency(entry.overtimeRate), xPos + columns[5].width - 1, yPosition + 4.2, { align: 'right' });
-      xPos += columns[5].width;
-
-      // Regular Pay
-      doc.text(formatCurrency(regularPay), xPos + columns[6].width - 1, yPosition + 4.2, { align: 'right' });
-      xPos += columns[6].width;
-
-      // OT Pay
-      doc.text(formatCurrency(otPay), xPos + columns[7].width - 1, yPosition + 4.2, { align: 'right' });
-      xPos += columns[7].width;
 
       // Total Pay
       doc.setFont('Helvetica', 'bold');
       doc.setTextColor(250, 84, 38);
-      doc.text(formatCurrency(entry.totalPay), xPos + columns[8].width - 1, yPosition + 4.2, { align: 'right' });
+      doc.text(formatCurrency(totalPay), xPos + columns[4].width - 1, yPosition + 4.2, { align: 'right' });
 
       yPosition += rowHeight;
     });
@@ -261,19 +224,15 @@ export const generatePayrollPDF = (payrollEntries: PayrollEntry[], filename?: st
     doc.text('TOTAL PAYROLL', xPos + 1, yPosition + 5);
 
     // Move to totals positions
-    xPos = tableMargin + columns[0].width + columns[1].width + columns[2].width + columns[3].width + columns[4].width + columns[5].width;
+    xPos = tableMargin + columns[0].width + columns[1].width + columns[2].width + columns[3].width;
 
-    // Regular Pay Total
-    doc.text(formatCurrency(totalRegularPay), xPos + columns[6].width - 1, yPosition + 5, { align: 'right' });
-    xPos += columns[6].width;
-
-    // OT Pay Total
-    doc.text(formatCurrency(totalOTPay), xPos + columns[7].width - 1, yPosition + 5, { align: 'right' });
-    xPos += columns[7].width;
+    // Total Hours
+    doc.text(totalHoursWorked.toFixed(2), xPos + columns[4].width - 1, yPosition + 5, { align: 'right' });
+    xPos += columns[4].width;
 
     // Grand Total
     doc.setTextColor(250, 165, 38);
-    doc.text(formatCurrency(totalPayroll), xPos + columns[8].width - 1, yPosition + 5, { align: 'right' });
+    doc.text(formatCurrency(totalPayroll), xPos + columns[4].width - 1, yPosition + 5, { align: 'right' });
 
     // Footer
     doc.setTextColor(150, 150, 150);

@@ -1,7 +1,8 @@
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { LogOut } from 'lucide-react';
+import { LogOut, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useState } from 'react';
 
 interface SidebarProps {
   activePage?: string;
@@ -37,6 +38,12 @@ const menuItems = [
     label: 'Reports & Analytics',
     icon: '/Reports & Analytics Icon.png',
     path: '/reports-analytics'
+  },
+  {
+    id: 'contacts',
+    label: 'Contacts',
+    icon: '/Contacts_orange_icon.svg',
+    path: '/contacts'
   }
 ];
 
@@ -44,6 +51,7 @@ export default function Sidebar({ activePage }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth();
+  const [expandedReports, setExpandedReports] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -76,17 +84,23 @@ export default function Sidebar({ activePage }: SidebarProps) {
            location.pathname.includes('/progress-entry');
   };
 
+  const isInReportsSection = () => {
+    return location.pathname.includes('/reports-analytics') ||
+           location.pathname.includes('/reports-comprehensive');
+  };
+
   const isPortfolioActive = () => {
     return isActive('/portfolio-management') || isInPortfolioSection();
   };
 
   return (
     <div className="w-[280px] bg-white flex flex-col h-screen fixed left-0 top-0 shadow-lg border-r border-gray-100">
-      <div className="px-6 py-8 flex flex-col items-center border-b border-gray-100">
+      <div className="px-4 py-1 flex flex-col items-center border-b border-gray-100">
         <img
-          src="/Logo for dashboard copy.png"
+          src="/for-sidebar-logo.png"
           alt="TRI-STONE Construction Services"
-          className="w-40 h-auto mb-3"
+          className="w-40 h-auto drop-shadow-lg"
+          title="Tristone Construction Services"
         />
       </div>
 
@@ -97,30 +111,101 @@ export default function Sidebar({ activePage }: SidebarProps) {
       <nav className="flex-1 px-4 space-y-2">
         {menuItems.map((item, index) => (
           <div key={item.id}>
-            <motion.button
-              onClick={() => handleMenuClick(item.path)}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.3, delay: index * 0.05 }}
-              className={`
-                w-full px-4 py-3 flex items-center gap-3.5 text-left transition-all duration-200 rounded-lg
-                ${item.id === 'portfolio'
-                  ? (isPortfolioActive() 
+            {item.id === 'reports' ? (
+              <motion.button
+                onClick={() => setExpandedReports(!expandedReports)}
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.3, delay: index * 0.05 }}
+                className={`
+                  w-full px-4 py-3 flex items-center justify-between text-left transition-all duration-200 rounded-lg
+                  ${(expandedReports || isInReportsSection())
                     ? 'bg-orange-50 text-[#FA5426] shadow-sm border border-orange-100' 
-                    : 'text-gray-700 hover:bg-gray-50 hover:border border-gray-100')
-                  : (isActive(item.path) 
-                    ? 'bg-orange-50 text-[#FA5426] shadow-sm border border-orange-100' 
-                    : 'text-gray-700 hover:bg-gray-50 hover:border border-gray-100')
-                }
-              `}
-            >
-              <img
-                src={item.icon}
-                alt={item.label}
-                className="w-5 h-5 object-contain flex-shrink-0"
-              />
-              <span className="text-sm font-medium leading-tight">{item.label}</span>
-            </motion.button>
+                    : 'text-gray-700 hover:bg-gray-50 hover:border border-gray-100'
+                  }
+                `}
+              >
+                <div className="flex items-center gap-3.5">
+                  <img
+                    src={item.icon}
+                    alt={item.label}
+                    className="w-5 h-5 object-contain flex-shrink-0"
+                  />
+                  <span className="text-sm font-medium leading-tight">{item.label}</span>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform ${expandedReports ? 'rotate-180' : ''}`}
+                />
+              </motion.button>
+            ) : (
+              <motion.button
+                onClick={() => handleMenuClick(item.path)}
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.3, delay: index * 0.05 }}
+                className={`
+                  w-full px-4 py-3 flex items-center gap-3.5 text-left transition-all duration-200 rounded-lg
+                  ${item.id === 'portfolio'
+                    ? (isPortfolioActive() 
+                      ? 'bg-orange-50 text-[#FA5426] shadow-sm border border-orange-100' 
+                      : 'text-gray-700 hover:bg-gray-50 hover:border border-gray-100')
+                    : (isActive(item.path) 
+                      ? 'bg-orange-50 text-[#FA5426] shadow-sm border border-orange-100' 
+                      : 'text-gray-700 hover:bg-gray-50 hover:border border-gray-100')
+                  }
+                `}
+              >
+                <img
+                  src={item.icon}
+                  alt={item.label}
+                  className="w-5 h-5 object-contain flex-shrink-0"
+                />
+                <span className="text-sm font-medium leading-tight">{item.label}</span>
+              </motion.button>
+            )}
+
+            {/* Reports submenu */}
+            {item.id === 'reports' && expandedReports && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.2 }}
+                className="ml-2 mt-1 space-y-1"
+              >
+                <motion.button
+                  onClick={() => {
+                    navigate('/reports-analytics');
+                    setExpandedReports(false);
+                  }}
+                  className={`
+                    w-full pl-10 pr-4 py-2.5 flex items-center text-left transition-all duration-200 rounded-lg
+                    ${location.pathname === '/reports-analytics'
+                      ? 'text-[#FA5426] font-medium'
+                      : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                    }
+                  `}
+                >
+                  <span className="text-sm">Analytics Dashboard</span>
+                </motion.button>
+
+                <motion.button
+                  onClick={() => {
+                    navigate('/reports-comprehensive');
+                    setExpandedReports(false);
+                  }}
+                  className={`
+                    w-full pl-10 pr-4 py-2.5 flex items-center text-left transition-all duration-200 rounded-lg
+                    ${location.pathname === '/reports-comprehensive'
+                      ? 'text-[#FA5426] font-medium'
+                      : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                    }
+                  `}
+                >
+                  <span className="text-sm">Comprehensive Reports</span>
+                </motion.button>
+              </motion.div>
+            )}
 
             {item.id === 'portfolio' && isInPortfolioSection() && (
               <motion.div

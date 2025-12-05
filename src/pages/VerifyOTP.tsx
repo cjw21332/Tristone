@@ -1,13 +1,18 @@
 import { useState, useRef, KeyboardEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import SuccessModal from '../components/SuccessModal';
+import ErrorModal from '../components/ErrorModal';
 
 function VerifyOTP() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [email] = useState(location.state?.email || 'waletcharlesjames3@gmail.com');
+  const [errorModal, setErrorModal] = useState({ isOpen: false, message: '', title: 'Error' });
 
   const inputRefs = [
     useRef<HTMLInputElement>(null),
@@ -52,15 +57,95 @@ function VerifyOTP() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSuccessMessage('OTP verified successfully!');
-    setShowSuccessModal(true);
+    
+    // Check if all OTP fields are filled
+    if (otp.some(digit => !digit)) {
+      setErrorModal({
+        isOpen: true,
+        title: 'Incomplete OTP',
+        message: 'Please enter all 6 digits of the OTP'
+      });
+      return;
+    }
+    
+    const otpCode = otp.join('');
+    setIsVerifying(true);
+
+    try {
+      // Call backend to verify OTP
+      const response = await fetch('http://localhost:5000/api/verify-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email: email,
+          otp: otpCode
+        })
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        // Store reset token for use in password reset
+        sessionStorage.setItem('reset_token', result.reset_token);
+        setSuccessMessage('OTP verified successfully!');
+        setShowSuccessModal(true);
+      } else {
+        setErrorModal({
+          isOpen: true,
+          title: 'OTP Verification Failed',
+          message: result.message || 'Invalid or expired OTP. Please try again.'
+        });
+      }
+    } catch (err) {
+      console.error('Error verifying OTP:', err);
+      setErrorModal({
+        isOpen: true,
+        title: 'Connection Error',
+        message: 'Failed to verify OTP. Please check your connection and try again.'
+      });
+    } finally {
+      setIsVerifying(false);
+    }
   };
 
-  const handleResendOTP = () => {
+  const handleResendOTP = async () => {
     setOtp(['', '', '', '', '', '']);
     inputRefs[0].current?.focus();
-    setSuccessMessage('A new OTP has been sent to your email.');
-    setShowSuccessModal(true);
+
+    try {
+      // Call backend to request new OTP
+      const response = await fetch('http://localhost:5000/api/request-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email: email
+        })
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        setSuccessMessage('A new OTP has been sent to your email.');
+        setShowSuccessModal(true);
+      } else {
+        setErrorModal({
+          isOpen: true,
+          title: 'Resend Failed',
+          message: result.message || 'Failed to resend OTP. Please try again.'
+        });
+      }
+    } catch (err) {
+      console.error('Error resending OTP:', err);
+      setErrorModal({
+        isOpen: true,
+        title: 'Connection Error',
+        message: 'Failed to resend OTP. Please try again.'
+      });
+    }
   };
 
   const handleSuccessClose = () => {
@@ -77,19 +162,19 @@ function VerifyOTP() {
       <div className="absolute inset-0 bg-[url('/bg.jpg')] bg-cover bg-center"></div>
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"></div>
 
-      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col items-center justify-center min-h-screen">
+      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col items-center justify-center min-h-screen">
 
         <motion.div
-          className="text-center mb-8"
+          className="text-center mb-4"
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
         >
           <div className="inline-flex items-center justify-center">
             <img
-              src="/logo on the log in copy.png"
+              src="/for-login-logo.png"
               alt="TRI-STONE Construction Services"
-              className="h-20 sm:h-24 w-auto drop-shadow-2xl"
+              className="h-28 sm:h-32 w-auto drop-shadow-2xl"
             />
           </div>
         </motion.div>
@@ -148,11 +233,12 @@ function VerifyOTP() {
 
               <motion.button
                 type="submit"
-                className="w-full bg-[#FA5426] hover:bg-[#E94A1F] text-white font-bold py-4 px-6 rounded-lg transition-all duration-300 transform hover:scale-[1.02] hover:shadow-xl active:scale-[0.98]"
+                disabled={isVerifying}
+                className="w-full bg-[#FA5426] hover:bg-[#E94A1F] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-4 px-6 rounded-lg transition-all duration-300 transform hover:scale-[1.02] hover:shadow-xl active:scale-[0.98]"
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.98 }}
               >
-                Verify
+                {isVerifying ? 'Verifying...' : 'Verify'}
               </motion.button>
 
               <p className="text-center text-xs text-gray-600">
@@ -178,6 +264,13 @@ function VerifyOTP() {
         isOpen={showSuccessModal}
         onClose={handleSuccessClose}
         message={successMessage}
+      />
+
+      <ErrorModal
+        isOpen={errorModal.isOpen}
+        onClose={() => setErrorModal({ isOpen: false, message: '', title: 'Error' })}
+        message={errorModal.message}
+        title={errorModal.title}
       />
     </div>
   );

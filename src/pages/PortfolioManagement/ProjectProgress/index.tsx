@@ -177,7 +177,7 @@ export default function ProjectProgress() {
             transition={{ duration: 0.4 }}
           >
             <img
-              src="/Logo for dashboard copy.png"
+              src="/for-login-logo.png"
               alt="TRI-STONE Construction Services"
               className="h-12 w-auto"
             />

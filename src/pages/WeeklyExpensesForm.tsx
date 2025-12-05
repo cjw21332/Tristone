@@ -72,9 +72,9 @@ export default function WeeklyExpensesForm() {
             transition={{ duration: 0.4 }}
           >
             <img
-              src="/Logo for dashboard copy.png"
+              src="/for-login-logo.png"
               alt="TRI-STONE Construction Services"
-              className="h-12 w-auto"
+              className="h-20 w-auto drop-shadow-lg"
             />
           </motion.div>
 
@@ -113,7 +113,7 @@ export default function WeeklyExpensesForm() {
             {/* Section Header */}
             <div className="flex items-center gap-3 mb-8">
               <img
-                src="/weekly_expenses_orangelogo copy copy.png"
+                src="/weekly_expenses_orangelogo.png"
                 alt="Add Weekly Expenses"
                 className="w-10 h-10 object-contain"
               />

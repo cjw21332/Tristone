@@ -41,17 +41,20 @@ function ErrorModal({ isOpen, onClose, message, title = 'Error!' }: ErrorModalPr
             transition={{ type: 'spring', duration: 0.6, bounce: 0.4 }}
             className="relative w-full max-w-md overflow-hidden"
           >
-            <motion.button
-              whileHover={{ scale: 1.1, rotate: 90 }}
-              whileTap={{ scale: 0.9 }}
-              onClick={onClose}
-              className="absolute -top-3 -right-3 z-10 bg-white rounded-full p-2.5 shadow-xl hover:shadow-2xl transition-all duration-200 border-4 border-white"
-            >
-              <X className="w-6 h-6 text-[#1E1E1E]" strokeWidth={2.5} />
-            </motion.button>
-
             <div className="bg-white rounded-2xl shadow-2xl overflow-hidden">
-              <div className="bg-white px-8 pt-16 pb-10">
+              <div className="flex items-center justify-between px-8 py-5 border-b border-gray-100">
+                <div className="flex-1"></div>
+                <motion.button
+                  whileHover={{ scale: 1.1, rotate: 90 }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={onClose}
+                  className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors duration-200"
+                >
+                  <X className="w-6 h-6 text-gray-600" strokeWidth={2.5} />
+                </motion.button>
+              </div>
+
+              <div className="bg-white px-8 py-10">
                 <div className="text-center">
                   <motion.div
                     initial={{ scale: 0, rotate: -180 }}

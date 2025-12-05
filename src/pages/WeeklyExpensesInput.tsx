@@ -107,9 +107,9 @@ export default function WeeklyExpensesInput() {
             transition={{ duration: 0.4 }}
           >
             <img
-              src="/Logo for dashboard copy.png"
+              src="/for-login-logo.png"
               alt="TRI-STONE Construction Services"
-              className="h-12 w-auto"
+              className="h-20 w-auto drop-shadow-lg"
             />
           </motion.div>
 
@@ -157,7 +157,7 @@ export default function WeeklyExpensesInput() {
             >
               <ExpenseCard
                 title="Review and Approve Costs & Generate Expenses Report"
-                iconSrcOrange="/review_orangelogo copy.png"
+                iconSrcOrange="/review_orangelogo.png"
                 iconSrcWhite="/review_whitelogo.png"
                 onClick={() => navigate('/review-approve-costs')}
               />

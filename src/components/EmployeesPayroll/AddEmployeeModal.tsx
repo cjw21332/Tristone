@@ -14,12 +14,14 @@ export interface EmployeeData {
   name: string;
   position: string;
   rate: number;
-  daysWorked: number;
-  overtimeHours: number;
-  overtimeRate: number;
 }
 
 const POSITIONS = [
+  'Senior Engineer',
+  'Project Manager',
+  'Site Supervisor',
+  'Architect',
+  'Safety Officer',
   'Foreman',
   'Engineer',
   'Laborer',
@@ -36,10 +38,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit, editMode =
   const [formData, setFormData] = useState<EmployeeData>({
     name: '',
     position: '',
-    rate: 0,
-    daysWorked: 0,
-    overtimeHours: 0,
-    overtimeRate: 0
+    rate: 0
   });
 
   useEffect(() => {
@@ -49,10 +48,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit, editMode =
       setFormData({
         name: '',
         position: '',
-        rate: 0,
-        daysWorked: 0,
-        overtimeHours: 0,
-        overtimeRate: 0
+        rate: 0
       });
     }
   }, [isOpen, editMode, initialData]);
@@ -67,10 +63,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit, editMode =
     setFormData({
       name: '',
       position: '',
-      rate: 0,
-      daysWorked: 0,
-      overtimeHours: 0,
-      overtimeRate: 0
+      rate: 0
     });
   };
 
@@ -78,10 +71,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit, editMode =
     setFormData({
       name: '',
       position: '',
-      rate: 0,
-      daysWorked: 0,
-      overtimeHours: 0,
-      overtimeRate: 0
+      rate: 0
     });
     onClose();
   };
@@ -145,64 +135,18 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit, editMode =
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1.5">
-                        Rate
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={formData.rate || ''}
-                        onChange={(e) => handleChange('rate', parseFloat(e.target.value) || 0)}
-                        className="w-full px-3 py-2 border border-[#FA5426] rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] transition-all duration-200 text-sm"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1.5">
-                        Days Worked
-                      </label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        value={formData.daysWorked || ''}
-                        onChange={(e) => handleChange('daysWorked', parseFloat(e.target.value) || 0)}
-                        className="w-full px-3 py-2 border border-[#FA5426] rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] transition-all duration-200 text-sm"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1.5">
-                        Overtime Hours
-                      </label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        value={formData.overtimeHours || ''}
-                        onChange={(e) => handleChange('overtimeHours', parseFloat(e.target.value) || 0)}
-                        className="w-full px-3 py-2 border border-[#FA5426] rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] transition-all duration-200 text-sm"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1.5">
-                        Overtime Rate
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={formData.overtimeRate || ''}
-                        onChange={(e) => handleChange('overtimeRate', parseFloat(e.target.value) || 0)}
-                        className="w-full px-3 py-2 border border-[#FA5426] rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] transition-all duration-200 text-sm"
-                        required
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-900 mb-1.5">
+                      Rate
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={formData.rate || ''}
+                      onChange={(e) => handleChange('rate', parseFloat(e.target.value) || 0)}
+                      className="w-full px-3 py-2 border border-[#FA5426] rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] transition-all duration-200 text-sm"
+                      required
+                    />
                   </div>
 
                   <div className="flex items-center gap-3 pt-4">
