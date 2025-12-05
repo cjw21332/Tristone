@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Background circle -->
+  <circle cx="100" cy="100" r="95" fill="#f5f5f5" stroke="#e0e0e0" stroke-width="2"/>
+  
+  <!-- Contact icon in orange -->
+  <!-- User avatar circle -->
+  <circle cx="100" cy="65" r="22" fill="#FA5426"/>
+  
+  <!-- Contact body/shoulders -->
+  <path d="M 70 100 Q 70 90 100 90 Q 130 90 130 100 L 130 130 Q 130 145 100 145 Q 70 145 70 130 Z" fill="#FA5426"/>
+  
+  <!-- Additional contact indicator lines -->
+  <g stroke="#FA5426" stroke-width="3" fill="none" stroke-linecap="round">
+    <!-- Phone icon integrated -->
+    <rect x="50" y="155" width="25" height="35" rx="3" stroke="#FA5426" fill="none"/>
+    <circle cx="62.5" cy="185" r="2" fill="#FA5426"/>
+  </g>
+</svg>

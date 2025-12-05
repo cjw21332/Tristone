@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <style>
+      .contact-orange { fill: #FA5426; }
+    </style>
+  </defs>
+  
+  <!-- First contact person (main) -->
+  <circle cx="85" cy="60" r="18" class="contact-orange"/>
+  <path d="M 55 90 Q 55 82 85 82 Q 115 82 115 90 L 115 120 Q 115 132 85 132 Q 55 132 55 120 Z" class="contact-orange"/>
+  
+  <!-- Second contact person (right) -->
+  <circle cx="155" cy="75" r="16" class="contact-orange"/>
+  <path d="M 130 105 Q 130 98 155 98 Q 180 98 180 105 L 180 130 Q 180 140 155 140 Q 130 140 130 130 Z" class="contact-orange"/>
+  
+  <!-- Contact lines (representing connection) -->
+  <g stroke="#FA5426" stroke-width="8" fill="none" stroke-linecap="round" opacity="0.7">
+    <path d="M 60 160 L 196 160"/>
+    <path d="M 60 190 L 196 190"/>
+  </g>
+</svg>

@@ -1,0 +1,227 @@
+{
+  "checks": [
+    {
+      "name": "Directory: backend",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\backend"
+    },
+    {
+      "name": "Directory: src (Frontend)",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\src"
+    },
+    {
+      "name": "Directory: electron",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\electron"
+    },
+    {
+      "name": "Directory: public",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\public"
+    },
+    {
+      "name": "Directory: assets",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\assets"
+    },
+    {
+      "name": "File: Python Backend App",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\backend\\app.py"
+    },
+    {
+      "name": "File: Electron Main",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\electron\\main.cjs"
+    },
+    {
+      "name": "File: Frontend App",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\src\\App.tsx"
+    },
+    {
+      "name": "File: Package.json",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\package.json"
+    },
+    {
+      "name": "File: Vite Config",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\vite.config.ts"
+    },
+    {
+      "name": "File: Logo File",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\public\\logo.png"
+    },
+    {
+      "name": "File: Icon Asset",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\assets\\icon.png"
+    },
+    {
+      "name": "Module: flask",
+      "passed": true,
+      "message": "Successfully imported"
+    },
+    {
+      "name": "Module: flask_cors",
+      "passed": true,
+      "message": "Successfully imported"
+    },
+    {
+      "name": "Module: flask_mail",
+      "passed": true,
+      "message": "Successfully imported"
+    },
+    {
+      "name": "Module: pymongo",
+      "passed": true,
+      "message": "Successfully imported"
+    },
+    {
+      "name": "Module: bcrypt",
+      "passed": true,
+      "message": "Successfully imported"
+    },
+    {
+      "name": "Module: jwt",
+      "passed": true,
+      "message": "Successfully imported"
+    },
+    {
+      "name": "Module: dotenv",
+      "passed": true,
+      "message": "Successfully imported"
+    },
+    {
+      "name": "Module: PIL",
+      "passed": true,
+      "message": "Successfully imported"
+    },
+    {
+      "name": "Backend file: project_routes.py",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\backend\\project_routes.py"
+    },
+    {
+      "name": "Backend file: project_costs_routes.py",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\backend\\project_costs_routes.py"
+    },
+    {
+      "name": "Backend file: project_progress_routes.py",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\backend\\project_progress_routes.py"
+    },
+    {
+      "name": "Backend file: inventory_routes.py",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\backend\\inventory_routes.py"
+    },
+    {
+      "name": "Backend file: payroll_routes.py",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\backend\\payroll_routes.py"
+    },
+    {
+      "name": "Backend file: reports_routes.py",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\backend\\reports_routes.py"
+    },
+    {
+      "name": "Backend file: contacts_routes.py",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\backend\\contacts_routes.py"
+    },
+    {
+      "name": "Backend file: email_service.py",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\backend\\email_service.py"
+    },
+    {
+      "name": "Frontend: Pages Directory",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\src\\pages"
+    },
+    {
+      "name": "Frontend: Components Directory",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\src\\components"
+    },
+    {
+      "name": "Frontend: Utils Directory",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\src\\utils"
+    },
+    {
+      "name": "Frontend: Context Directory",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\src\\context"
+    },
+    {
+      "name": "Frontend: Hooks Directory",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\src\\hooks"
+    },
+    {
+      "name": "Config: TypeScript Config",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\tsconfig.json"
+    },
+    {
+      "name": "Config: Tailwind Config",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\tailwind.config.js"
+    },
+    {
+      "name": "Config: PostCSS Config",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\postcss.config.js"
+    },
+    {
+      "name": "Config: ESLint Config",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\eslint.config.js"
+    },
+    {
+      "name": "Icon: icon.png (256x256px)",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\assets\\icon.png"
+    },
+    {
+      "name": "Icon: icon-16x16.png (16x16px)",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\assets\\icon-16x16.png"
+    },
+    {
+      "name": "Icon: icon-32x32.png (32x32px)",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\assets\\icon-32x32.png"
+    },
+    {
+      "name": "Icon: icon-64x64.png (64x64px)",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\assets\\icon-64x64.png"
+    },
+    {
+      "name": "Icon: icon-128x128.png (128x128px)",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\assets\\icon-128x128.png"
+    },
+    {
+      "name": "Icon: icon-256x256.png (256x256px)",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\assets\\icon-256x256.png"
+    },
+    {
+      "name": "Icon: icon-512x512.png (512x512px)",
+      "passed": true,
+      "message": "Path: C:\\Users\\User\\Desktop\\Personal Projects\\Tristone\\assets\\icon-512x512.png"
+    }
+  ],
+  "timestamp": "2025-12-01T23:52:12.532121",
+  "all_passed": true,
+  "errors": []
+}
