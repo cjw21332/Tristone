@@ -7,8 +7,16 @@ from io import BytesIO
 import base64
 import os
 import hashlib
+from urllib.parse import quote
 
 progress_bp = Blueprint('progress_bp', __name__)
+
+def generate_relative_url(project_id, subfolder, filename):
+    """
+    Generate a relative URL path for stored files (to be used in MongoDB).
+    Example: /uploads/6932ceb3c38e3625d469bd0b/progress-entries/69398a40e96c81b3f3d7a4ce.jpg
+    """
+    return f"/uploads/{quote(str(project_id))}/{quote(str(subfolder))}/{quote(str(filename))}"
 
 UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'uploads')
 
@@ -145,7 +153,15 @@ def create_progress_entry(project_id):
                 if uploaded_files:
                     # Create progress entry folder
                     progress_folder = os.path.join(UPLOAD_FOLDER, project_id, 'progress-entries')
-                    os.makedirs(progress_folder, exist_ok=True)
+                    try:
+                        os.makedirs(progress_folder, exist_ok=True)
+                        print(f"✓ Created progress folder: {progress_folder}")
+                    except Exception as e:
+                        print(f"✗ Error creating progress folder: {e}")
+                        return jsonify({
+                            'success': False,
+                            'message': f'Failed to create upload folder: {str(e)}'
+                        }), 500
                     
                     for idx, photo_file in enumerate(uploaded_files):
                         if photo_file and photo_file.filename:
@@ -154,6 +170,10 @@ def create_progress_entry(project_id):
                                 file_data = photo_file.read()
                                 file_size = len(file_data)
                                 
+                                if file_size == 0:
+                                    print(f"Warning: Photo {idx} is empty")
+                                    continue
+                                
                                 # Create unique filename
                                 file_id = ObjectId()
                                 file_extension = photo_file.filename.split('.')[-1] if '.' in photo_file.filename else 'jpg'
@@ -161,25 +181,38 @@ def create_progress_entry(project_id):
                                 stored_file_path = os.path.join(progress_folder, stored_filename)
                                 
                                 # Save file to disk
+                                print(f"Saving photo {idx}: {stored_file_path}")
                                 with open(stored_file_path, 'wb') as f:
-                                    f.write(file_data)
+                                    bytes_written = f.write(file_data)
+                                    print(f"✓ Wrote {bytes_written} bytes to {stored_file_path}")
+                                
+                                # Verify file was actually written
+                                if not os.path.exists(stored_file_path):
+                                    print(f"✗ File does not exist after writing: {stored_file_path}")
+                                    continue
                                 
                                 # Calculate file hash
                                 file_hash = hashlib.sha256(file_data).hexdigest()
+                                
+                                # Generate relative URL for MongoDB (e.g., /uploads/project_id/progress-entries/filename.jpg)
+                                relative_url = generate_relative_url(project_id, 'progress-entries', stored_filename)
                                 
                                 # Store metadata
                                 photo_meta = {
                                     'original_name': photo_file.filename,
                                     'file_type': photo_file.content_type or 'image/jpeg',
                                     'size': file_size,
-                                    'storage_path': stored_file_path,
+                                    'storage_path': relative_url,  # Store relative URL, not absolute path
                                     'file_hash': file_hash,
                                     'file_id': str(file_id),
                                     'uploaded_at': datetime.utcnow()
                                 }
                                 photo_metadata.append(photo_meta)
+                                print(f"✓ Photo {idx} metadata created: {relative_url}")
                             except Exception as e:
-                                print(f"Error saving photo {idx}: {e}")
+                                print(f"✗ Error saving photo {idx}: {e}")
+                                import traceback
+                                traceback.print_exc()
                                 continue
             else:
                 # JSON fallback
@@ -430,26 +463,59 @@ def upload_file_metadata(project_id):
         if file_data:
             # Create storage path
             project_upload_folder = os.path.join(UPLOAD_FOLDER, project_id, 'files')
-            os.makedirs(project_upload_folder, exist_ok=True)
+            try:
+                os.makedirs(project_upload_folder, exist_ok=True)
+                print(f"✓ Created file upload folder: {project_upload_folder}")
+            except Exception as e:
+                print(f"✗ Error creating file upload folder: {e}")
+                return jsonify({
+                    'success': False,
+                    'message': f'Failed to create upload folder: {str(e)}'
+                }), 500
             
             # Create a unique filename using ID and extension
             stored_filename = f"{file_id}.{file_extension}"
             stored_file_path = os.path.join(project_upload_folder, stored_filename)
             
             # Store the file
-            with open(stored_file_path, 'wb') as f:
-                f.write(file_data)
-            
-            # Calculate file hash for verification
-            file_hash = hashlib.sha256(file_data).hexdigest()
+            try:
+                print(f"Saving file: {stored_file_path}")
+                with open(stored_file_path, 'wb') as f:
+                    bytes_written = f.write(file_data)
+                    print(f"✓ Wrote {bytes_written} bytes to {stored_file_path}")
+                
+                # Verify file was actually written
+                if not os.path.exists(stored_file_path):
+                    print(f"✗ File does not exist after writing: {stored_file_path}")
+                    return jsonify({
+                        'success': False,
+                        'message': 'File was not saved to disk'
+                    }), 500
+                
+                # Calculate file hash for verification
+                file_hash = hashlib.sha256(file_data).hexdigest()
+            except Exception as e:
+                print(f"✗ Error writing file to disk: {e}")
+                import traceback
+                traceback.print_exc()
+                return jsonify({
+                    'success': False,
+                    'message': f'Failed to save file to disk: {str(e)}'
+                }), 500
 
+        # Generate relative URL for MongoDB if file was stored
+        storage_url = None
+        if stored_file_path:
+            storage_url = generate_relative_url(project_id, 'files', stored_filename)
+            print(f"✓ Generated relative URL: {storage_url}")
+        
         file_doc = {
             'project_id': project_id,
             'type': 'file',
             'name': filename,
             'file_type': file_type,
             'size': file_size,
-            'storage_path': stored_file_path,
+            'storage_path': storage_url,  # Store relative URL, not absolute path
             'file_hash': file_hash,
             'parent_id': parent_id,
             'created_at': datetime.utcnow(),
@@ -579,9 +645,19 @@ def delete_item(project_id, item_id):
             # If it's a file, also delete the stored file from disk
             if item['type'] == 'file' and item.get('storage_path'):
                 storage_path = item.get('storage_path')
-                if os.path.exists(storage_path):
+                # Convert relative URL back to file path for deletion
+                if storage_path.startswith('/uploads/'):
+                    # Remove /uploads/ prefix and use the rest as relative path
+                    relative_path = storage_path[9:]  # len('/uploads/') = 9
+                    disk_path = os.path.join(UPLOAD_FOLDER, relative_path)
+                elif storage_path.startswith('/'):
+                    disk_path = os.path.join(UPLOAD_FOLDER, storage_path.lstrip('/'))
+                else:
+                    disk_path = storage_path
+                
+                if os.path.exists(disk_path):
                     try:
-                        os.remove(storage_path)
+                        os.remove(disk_path)
                     except Exception as e:
                         print(f"Warning: Could not delete stored file: {e}")
             
@@ -626,9 +702,19 @@ def delete_folder_recursively(collection, project_id, folder_id):
             # If it's a file, also delete the stored file from disk
             if child['type'] == 'file' and child.get('storage_path'):
                 storage_path = child.get('storage_path')
-                if os.path.exists(storage_path):
+                # Convert relative URL back to file path for deletion
+                if storage_path.startswith('/uploads/'):
+                    # Remove /uploads/ prefix and use the rest as relative path
+                    relative_path = storage_path[9:]  # len('/uploads/') = 9
+                    disk_path = os.path.join(UPLOAD_FOLDER, relative_path)
+                elif storage_path.startswith('/'):
+                    disk_path = os.path.join(UPLOAD_FOLDER, storage_path.lstrip('/'))
+                else:
+                    disk_path = storage_path
+                
+                if os.path.exists(disk_path):
                     try:
-                        os.remove(storage_path)
+                        os.remove(disk_path)
                     except Exception as e:
                         print(f"Warning: Could not delete stored file: {e}")
             
@@ -801,6 +887,7 @@ def get_progress_entry_photo(project_id, entry_id, photo_index):
         })
 
         if not entry:
+            print(f"✗ Progress entry not found: project_id={project_id}, entry_id={entry_id}")
             return jsonify({
                 'success': False,
                 'message': 'Progress entry not found'
@@ -809,7 +896,15 @@ def get_progress_entry_photo(project_id, entry_id, photo_index):
         # Get photo metadata
         photo_metadata = entry.get('photo_metadata', [])
         
+        if not photo_metadata:
+            print(f"✗ No photos in progress entry: entry_id={entry_id}, photo_metadata={photo_metadata}")
+            return jsonify({
+                'success': False,
+                'message': 'No photos in this progress entry'
+            }), 404
+        
         if photo_idx < 0 or photo_idx >= len(photo_metadata):
+            print(f"✗ Photo index out of range: photo_idx={photo_idx}, total_photos={len(photo_metadata)}")
             return jsonify({
                 'success': False,
                 'message': 'Photo not found'
@@ -819,20 +914,42 @@ def get_progress_entry_photo(project_id, entry_id, photo_index):
         storage_path = photo_meta.get('storage_path')
         filename = photo_meta.get('original_name', f'photo_{photo_idx}.jpg')
         file_type = photo_meta.get('file_type', 'image/jpeg')
+        
+        print(f"Photo request: entry_id={entry_id}, photo_idx={photo_idx}, storage_path={storage_path}")
 
-        # Check if file exists on disk
-        if storage_path and os.path.exists(storage_path):
-            try:
-                with open(storage_path, 'rb') as f:
-                    content = f.read()
-                
-                return send_file(
-                    BytesIO(content),
-                    mimetype=file_type,
-                    as_attachment=False
-                )
-            except Exception as e:
-                print(f"Error reading photo file: {e}")
+        # Check if file exists on disk (convert relative URL back to file path)
+        if storage_path:
+            # If storage_path is a relative URL (starts with /uploads), convert to disk path
+            if storage_path.startswith('/uploads/'):
+                # Remove /uploads/ prefix and use the rest as relative path
+                relative_path = storage_path[9:]  # len('/uploads/') = 9
+                disk_path = os.path.join(UPLOAD_FOLDER, relative_path)
+            elif storage_path.startswith('/'):
+                disk_path = os.path.join(UPLOAD_FOLDER, storage_path.lstrip('/'))
+            else:
+                disk_path = storage_path
+            
+            print(f"Looking for file at: {disk_path}")
+            
+            if os.path.exists(disk_path):
+                try:
+                    with open(disk_path, 'rb') as f:
+                        content = f.read()
+                    
+                    print(f"✓ Successfully read {len(content)} bytes from {disk_path}")
+                    return send_file(
+                        BytesIO(content),
+                        mimetype=file_type,
+                        as_attachment=False
+                    )
+                except Exception as e:
+                    print(f"✗ Error reading photo file: {e}")
+                    import traceback
+                    traceback.print_exc()
+            else:
+                print(f"✗ File does not exist: {disk_path}")
+        else:
+            print(f"✗ No storage_path in photo metadata")
         
         # Return error if file doesn't exist
         return jsonify({
@@ -879,21 +996,32 @@ def download_file(project_id, file_id):
         file_type = file_doc.get('file_type', 'application/octet-stream')
         storage_path = file_doc.get('storage_path')
         
-        # Try to read from actual storage first
-        if storage_path and os.path.exists(storage_path):
-            try:
-                with open(storage_path, 'rb') as f:
-                    content = f.read()
-                
-                return send_file(
-                    BytesIO(content),
-                    mimetype=file_type or 'application/octet-stream',
-                    as_attachment=True,
-                    download_name=filename
-                )
-            except Exception as e:
-                # Log error but fall back to creating content
-                print(f"Error reading stored file: {e}")
+        # Try to read from actual storage first (convert relative URL back to file path)
+        if storage_path:
+            # If storage_path is a relative URL (starts with /uploads), convert to disk path
+            if storage_path.startswith('/uploads/'):
+                # Remove /uploads/ prefix and use the rest as relative path
+                relative_path = storage_path[9:]  # len('/uploads/') = 9
+                disk_path = os.path.join(UPLOAD_FOLDER, relative_path)
+            elif storage_path.startswith('/'):
+                disk_path = os.path.join(UPLOAD_FOLDER, storage_path.lstrip('/'))
+            else:
+                disk_path = storage_path
+            
+            if os.path.exists(disk_path):
+                try:
+                    with open(disk_path, 'rb') as f:
+                        content = f.read()
+                    
+                    return send_file(
+                        BytesIO(content),
+                        mimetype=file_type or 'application/octet-stream',
+                        as_attachment=True,
+                        download_name=filename
+                    )
+                except Exception as e:
+                    # Log error but fall back to creating content
+                    print(f"Error reading stored file: {e}")
         
         # Fallback: Create appropriate file content based on file type/extension
         file_extension = filename.split('.')[-1].lower() if '.' in filename else 'bin'

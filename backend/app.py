@@ -24,6 +24,14 @@ from email_service import send_otp_email
 load_dotenv()
 
 app = Flask(__name__)
+
+# Configure static files serving (for uploads)
+UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), '..', 'uploads')
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+app.static_url_path = '/uploads'
+app.static_folder = UPLOAD_FOLDER
+
 CORS(app)
 
 # Configure Flask-Mail
