@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
 from pymongo import MongoClient
 from bson import ObjectId
-from .db import get_db
+from db import get_db
 from datetime import datetime, timedelta
 
 reports_bp = Blueprint('reports_bp', __name__)

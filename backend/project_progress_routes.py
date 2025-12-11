@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify, send_file
 from pymongo import MongoClient
 from bson import ObjectId
-from .db import get_db
+from db import get_db
 from datetime import datetime
 from io import BytesIO
 import base64

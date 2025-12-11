@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
 from datetime import datetime
 from bson.objectid import ObjectId
-from .db import get_db
+from db import get_db
 
 payroll_bp = Blueprint('payroll', __name__)
 
