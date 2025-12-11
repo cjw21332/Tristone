@@ -5,7 +5,16 @@
 
 // Determine the API base URL based on the environment
 const getApiBaseUrl = (): string => {
-  // Local development (Vite) should hit the local backend
+  // Check for explicit VITE_API_BASE environment variable override
+  // This allows local frontend dev to hit deployed backend
+  // Usage: VITE_API_BASE=https://tristone.onrender.com npm run dev
+  const viteApiBase = (import.meta as any).env?.VITE_API_BASE;
+  if (viteApiBase) {
+    console.log(`[API Config] Using VITE_API_BASE override: ${viteApiBase}`);
+    return viteApiBase;
+  }
+
+  // Local development (Vite) should hit the local backend by default
   const isLocalDev = window.location.hostname === 'localhost' &&
                      (window.location.port === '5173' || window.location.port === '3000');
 

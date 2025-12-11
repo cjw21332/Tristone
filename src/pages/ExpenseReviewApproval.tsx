@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ChevronDown, Plus, Check, X, AlertCircle, ArrowLeft, Trash2 } from 'lucide-react';
+import { API_BASE_URL } from '../utils/apiConfig';
 import Sidebar from '../components/Layout/Sidebar';
 import SuccessModal from '../components/SuccessModal';
 import ErrorModal from '../components/ErrorModal';
@@ -187,7 +188,7 @@ export default function ExpenseReviewApproval() {
     }
 
     try {
-      const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/project-costs/${costId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'
@@ -236,7 +237,7 @@ export default function ExpenseReviewApproval() {
     }
 
     try {
-      const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/project-costs/${costId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'
@@ -285,7 +286,7 @@ export default function ExpenseReviewApproval() {
     }
 
     try {
-      const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/project-costs/${costId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'
@@ -336,7 +337,7 @@ export default function ExpenseReviewApproval() {
     }
 
     try {
-      const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/project-costs/${costId}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json'
@@ -379,7 +380,7 @@ export default function ExpenseReviewApproval() {
       const cost = parseFloat(updatedData.unitCost) || 0;
       const total = qty * cost;
 
-      const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/project-costs/${costId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'

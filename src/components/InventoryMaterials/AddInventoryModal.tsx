@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { API_BASE_URL } from '../../utils/apiConfig';
 import { motion } from 'framer-motion';
 import { ChevronDown, X } from 'lucide-react';
 
@@ -125,7 +125,7 @@ export default function AddInventoryModal({ isOpen, onClose, onSubmit, projects,
     setShowCategoryDropdown(false);
     
     try {
-      const response = await fetch(`http://localhost:5000/api/inventory/next-code/${category}`);
+      const response = await fetch(`${API_BASE_URL}/api/inventory/next-code/${category}`);
       const data = await response.json();
       
       if (data.success && data.next_code) {

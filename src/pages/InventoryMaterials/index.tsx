@@ -92,7 +92,7 @@ export default function InventoryMaterials() {
     const fetchInventory = async () => {
       setIsLoading(true);
       try {
-        const response = await fetch('http://localhost:5000/api/inventory');
+        const response = await fetch(`${API_BASE_URL}/api/inventory`);
         if (response.ok) {
           const data = await response.json();
           if (data.success && Array.isArray(data.items)) {
@@ -233,7 +233,7 @@ export default function InventoryMaterials() {
     if (!confirm('Are you sure you want to delete this inventory item?')) return;
 
     try {
-      const response = await fetch(`http://localhost:5000/api/inventory/${itemId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/inventory/${itemId}`, {
         method: 'DELETE'
       });
 

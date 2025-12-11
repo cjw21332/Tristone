@@ -49,7 +49,7 @@ export default function useProjectFiles(projectId: string): UseProjectFilesRetur
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/projects/${projectId}/files-and-progress`
+        `${API_BASE_URL}/api/projects/${projectId}/files-and-progress`
       );
 
       if (!response.ok) {

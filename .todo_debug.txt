@@ -1,0 +1,6 @@
+TODO:
+1. Scan frontend for remaining 'localhost:5000' references
+2. Check current `index.html` CSP meta
+3. Explain CSP blocking and 500 error causes with remediation steps
+4. Guide reproduction steps and how to get server logs / stacktrace
+5. Offer to add temporary server traceback logging if user permits
