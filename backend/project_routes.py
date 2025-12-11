@@ -4,6 +4,9 @@ from bson import ObjectId
 from db import get_db
 from datetime import datetime
 import re
+import logging
+
+logger = logging.getLogger(__name__)
 
 project_bp = Blueprint('project_bp', __name__)
 
@@ -87,8 +90,10 @@ def add_project():
     """
     try:
         data = request.get_json()
+        logger.info(f"[PROJECT CREATE] Creating new project from IP: {request.remote_addr}")
 
         if not data:
+            logger.warning(f"[PROJECT CREATE FAILED] No data provided from IP: {request.remote_addr}")
             return jsonify({
                 'success': False,
                 'message': 'No data provided'
@@ -98,6 +103,7 @@ def add_project():
         missing_fields = [field for field in required_fields if field not in data or not data[field]]
 
         if missing_fields:
+            logger.warning(f"[PROJECT CREATE FAILED] Missing fields: {missing_fields}")
             return jsonify({
                 'success': False,
                 'message': f'Missing required fields: {", ".join(missing_fields)}'
@@ -122,6 +128,7 @@ def add_project():
         }
 
         result = projects_collection.insert_one(project_document)
+        logger.info(f"[PROJECT CREATE SUCCESS] New project created with ID: {result.inserted_id}, Name: {data['projectName']}")
 
         return jsonify({
             'success': True,
@@ -130,6 +137,7 @@ def add_project():
         }), 201
 
     except Exception as e:
+        logger.error(f"[PROJECT CREATE ERROR] {str(e)}", exc_info=True)
         return jsonify({
             'success': False,
             'message': f'An error occurred while creating the project: {str(e)}'

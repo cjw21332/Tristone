@@ -8,6 +8,8 @@ import jwt
 import json
 import random
 import string
+import logging
+import sys
 from datetime import datetime, timedelta
 from functools import wraps
 from dotenv import load_dotenv
@@ -19,6 +21,14 @@ from payroll_routes import payroll_bp
 from reports_routes import reports_bp
 from contacts_routes import contacts_bp
 from email_service import send_otp_email
+
+# Configure logging to print to stdout (visible in Render logs)
+logging.basicConfig(
+    level=logging.INFO,
+    format='[%(asctime)s] %(levelname)s - %(name)s - %(message)s',
+    handlers=[logging.StreamHandler(sys.stdout)]
+)
+logger = logging.getLogger(__name__)
 
 # Load environment variables from .env file
 load_dotenv()
@@ -152,24 +162,31 @@ def token_required(f):
 def login():
     try:
         data = request.get_json()
+        logger.info(f"[LOGIN ATTEMPT] Received login request from IP: {request.remote_addr}")
 
         if not data:
+            logger.warning(f"[LOGIN FAILED] No data provided from IP: {request.remote_addr}")
             return jsonify({'success': False, 'message': 'No data provided'}), 400
 
         username = data.get('username', '').strip()
         password = data.get('password', '')
+        
+        logger.info(f"[LOGIN ATTEMPT] Username: {username}, IP: {request.remote_addr}")
 
         if not username or not password:
+            logger.warning(f"[LOGIN FAILED] Missing credentials for username: {username}")
             return jsonify({'success': False, 'message': 'Username and password are required'}), 400
 
         admin = admins_collection.find_one({'username': username})
 
         if not admin:
+            logger.warning(f"[LOGIN FAILED] User not found: {username}, IP: {request.remote_addr}")
             return jsonify({'success': False, 'message': 'Invalid username or password'}), 401
 
         try:
             if bcrypt.checkpw(password.encode('utf-8'), admin['password']):
                 token = generate_token(username)
+                logger.info(f"[LOGIN SUCCESS] User {username} logged in successfully from IP: {request.remote_addr}")
                 return jsonify({
                     'success': True,
                     'message': 'Login successful',
@@ -177,17 +194,20 @@ def login():
                     'username': username
                 }), 200
             else:
+                logger.warning(f"[LOGIN FAILED] Invalid password for user: {username}, IP: {request.remote_addr}")
                 return jsonify({'success': False, 'message': 'Invalid username or password'}), 401
         except Exception as bcrypt_error:
+            logger.error(f"[LOGIN ERROR] Bcrypt error for user {username}: {str(bcrypt_error)}")
             return jsonify({'success': False, 'message': 'Invalid username or password'}), 401
 
     except Exception as e:
-        print(f"Login error: {str(e)}")
+        logger.error(f"[LOGIN ERROR] Unexpected error: {str(e)}", exc_info=True)
         return jsonify({'success': False, 'message': 'An error occurred during login'}), 500
 
 @app.route('/api/verify', methods=['GET'])
 @token_required
 def verify():
+    logger.info(f"[VERIFY TOKEN SUCCESS] Token verified for user: {request.current_user} from IP: {request.remote_addr}")
     return jsonify({
         'success': True,
         'message': 'Token is valid',
@@ -197,6 +217,7 @@ def verify():
 @app.route('/api/logout', methods=['POST'])
 @token_required
 def logout():
+    logger.info(f"[LOGOUT SUCCESS] User {request.current_user} logged out from IP: {request.remote_addr}")
     return jsonify({
         'success': True,
         'message': 'Logout successful'
@@ -295,16 +316,21 @@ def request_otp():
     """
     try:
         data = request.get_json()
+        logger.info(f"[OTP REQUEST] Received OTP request from IP: {request.remote_addr}")
+        
         if not data or 'email' not in data:
+            logger.warning(f"[OTP REQUEST FAILED] No email provided from IP: {request.remote_addr}")
             return jsonify({
                 'success': False,
                 'message': 'Email is required'
             }), 400
         
         email = data.get('email', '').strip()
+        logger.info(f"[OTP REQUEST] Email: {email}")
         
         # Validate email format
         if '@' not in email or '.' not in email:
+            logger.warning(f"[OTP REQUEST FAILED] Invalid email format: {email}")
             return jsonify({
                 'success': False,
                 'message': 'Invalid email address'
@@ -313,6 +339,7 @@ def request_otp():
         # Check if this is the authorized email (waletcharlesjames3@gmail.com)
         authorized_email = 'waletcharlesjames3@gmail.com'
         if email.lower() != authorized_email.lower():
+            logger.warning(f"[OTP REQUEST FAILED] Unauthorized email: {email}")
             return jsonify({
                 'success': False,
                 'message': 'This email is not authorized for password reset. Please contact system administrator.'
@@ -320,6 +347,7 @@ def request_otp():
         
         # Generate 6-digit OTP
         otp_code = ''.join(random.choices(string.digits, k=6))
+        logger.info(f"[OTP GENERATED] OTP generated for email: {email}")
         
         # Store OTP in database with expiration (15 minutes)
         otp_collection = db['otp_tokens']
@@ -330,24 +358,27 @@ def request_otp():
             'expires_at': datetime.utcnow() + timedelta(minutes=15),
             'used': False
         })
+        logger.info(f"[OTP STORED] OTP stored in database for email: {email}")
         
         # Send OTP via email
         result = send_otp_email(mail, email, otp_code)
         
         if result['success']:
+            logger.info(f"[OTP SENT] OTP sent successfully to {email}")
             return jsonify({
                 'success': True,
                 'message': f'OTP sent successfully to {email}',
                 'email': email
             }), 200
         else:
+            logger.error(f"[OTP SEND FAILED] Failed to send OTP to {email}: {result['message']}")
             return jsonify({
                 'success': False,
                 'message': f'Failed to send OTP: {result["message"]}'
             }), 500
     
     except Exception as e:
-        print(f"[OTP REQUEST ERROR] {str(e)}")
+        logger.error(f"[OTP REQUEST ERROR] {str(e)}", exc_info=True)
         return jsonify({
             'success': False,
             'message': f'An error occurred while requesting OTP: {str(e)}'
@@ -361,7 +392,10 @@ def verify_otp():
     """
     try:
         data = request.get_json()
+        logger.info(f"[OTP VERIFY] Received OTP verification from IP: {request.remote_addr}")
+        
         if not data or 'email' not in data or 'otp' not in data:
+            logger.warning(f"[OTP VERIFY FAILED] Missing email or OTP from IP: {request.remote_addr}")
             return jsonify({
                 'success': False,
                 'message': 'Email and OTP are required'
@@ -369,8 +403,10 @@ def verify_otp():
         
         email = data.get('email', '').strip().lower()
         otp = data.get('otp', '').strip()
+        logger.info(f"[OTP VERIFY] Email: {email}, OTP: {otp}")
         
         if not email or not otp:
+            logger.warning(f"[OTP VERIFY FAILED] Empty email or OTP")
             return jsonify({
                 'success': False,
                 'message': 'Email and OTP cannot be empty'
@@ -385,6 +421,7 @@ def verify_otp():
         })
         
         if not otp_record:
+            logger.warning(f"[OTP VERIFY FAILED] Invalid OTP for email: {email}")
             return jsonify({
                 'success': False,
                 'message': 'Invalid or expired OTP'
@@ -396,6 +433,7 @@ def verify_otp():
                 {'_id': otp_record['_id']},
                 {'$set': {'used': True}}
             )
+            logger.warning(f"[OTP VERIFY FAILED] OTP expired for email: {email}")
             return jsonify({
                 'success': False,
                 'message': 'OTP has expired. Please request a new one.'
@@ -406,6 +444,7 @@ def verify_otp():
             {'_id': otp_record['_id']},
             {'$set': {'used': True}}
         )
+        logger.info(f"[OTP MARKED USED] OTP marked as used for email: {email}")
         
         # Generate temporary reset token (valid for 30 minutes)
         reset_payload = {
@@ -415,6 +454,7 @@ def verify_otp():
             'iat': datetime.utcnow()
         }
         reset_token = jwt.encode(reset_payload, SECRET_KEY, algorithm='HS256')
+        logger.info(f"[OTP VERIFY SUCCESS] Reset token generated for email: {email}")
         
         return jsonify({
             'success': True,
@@ -438,7 +478,10 @@ def reset_password():
     """
     try:
         data = request.get_json()
+        logger.info(f"[PASSWORD RESET] Received password reset request from IP: {request.remote_addr}")
+        
         if not data or 'reset_token' not in data or 'new_password' not in data:
+            logger.warning(f"[PASSWORD RESET FAILED] Missing reset token or password from IP: {request.remote_addr}")
             return jsonify({
                 'success': False,
                 'message': 'Reset token and new password are required'
@@ -448,6 +491,7 @@ def reset_password():
         new_password = data.get('new_password', '')
         
         if not reset_token or not new_password:
+            logger.warning(f"[PASSWORD RESET FAILED] Empty reset token or password")
             return jsonify({
                 'success': False,
                 'message': 'Reset token and password cannot be empty'
@@ -457,23 +501,28 @@ def reset_password():
         try:
             payload = jwt.decode(reset_token, SECRET_KEY, algorithms=['HS256'])
             if not payload.get('reset'):
+                logger.warning(f"[PASSWORD RESET FAILED] Invalid reset token (not a reset token)")
                 raise jwt.InvalidTokenError("Invalid reset token")
         except jwt.ExpiredSignatureError:
+            logger.warning(f"[PASSWORD RESET FAILED] Reset token expired")
             return jsonify({
                 'success': False,
                 'message': 'Reset token has expired. Please request a new OTP.'
             }), 401
         except jwt.InvalidTokenError:
+            logger.warning(f"[PASSWORD RESET FAILED] Invalid reset token")
             return jsonify({
                 'success': False,
                 'message': 'Invalid reset token'
             }), 401
         
         email = payload.get('email')
+        logger.info(f"[PASSWORD RESET] Reset token verified for email: {email}")
         
         # Only allow resetting password for the authorized email
         authorized_email = 'waletcharlesjames3@gmail.com'
         if email.lower() != authorized_email.lower():
+            logger.warning(f"[PASSWORD RESET FAILED] Unauthorized email: {email}")
             return jsonify({
                 'success': False,
                 'message': 'Unauthorized email for password reset'
@@ -481,6 +530,7 @@ def reset_password():
         
         # Check password strength (minimum 6 characters)
         if len(new_password) < 6:
+            logger.warning(f"[PASSWORD RESET FAILED] Password too short for email: {email}")
             return jsonify({
                 'success': False,
                 'message': 'Password must be at least 6 characters long'
@@ -494,18 +544,20 @@ def reset_password():
         )
         
         if result.modified_count > 0:
+            logger.info(f"[PASSWORD RESET SUCCESS] Password reset successfully for email: {email}")
             return jsonify({
                 'success': True,
                 'message': 'Password reset successfully. Please login with your new password.'
             }), 200
         else:
+            logger.error(f"[PASSWORD RESET FAILED] Failed to update password in database for email: {email}")
             return jsonify({
                 'success': False,
                 'message': 'Failed to reset password. Please try again.'
             }), 500
     
     except Exception as e:
-        print(f"[RESET PASSWORD ERROR] {str(e)}")
+        logger.error(f"[PASSWORD RESET ERROR] {str(e)}", exc_info=True)
         return jsonify({
             'success': False,
             'message': f'An error occurred while resetting password: {str(e)}'
