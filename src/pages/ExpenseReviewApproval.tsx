@@ -9,7 +9,6 @@ import ErrorModal from '../components/ErrorModal';
 import EditExpenseModal, { ExpenseFormData } from '../components/ExpenseReview/EditExpenseModal';
 import ExportReportModal from '../components/ExportReportModal';
 import ReceiptPreviewModal from '../components/ReceiptPreviewModal';
-import { API_BASE_URL } from '../utils/apiConfig';
 
 interface CostEntry {
   _id: string;
