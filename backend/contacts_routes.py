@@ -353,23 +353,9 @@ def send_contact_reply(contact_id):
                 'message': 'Contact not found'
             }), 404
         
-        # Send the reply email
-        mail = current_app.extensions.get('mail')
-        if not mail:
-            return jsonify({
-                'success': False,
-                'message': 'Email service not configured'
-            }), 500
-        
-        # Check if email password is configured
-        if not current_app.config.get('MAIL_PASSWORD'):
-            return jsonify({
-                'success': False,
-                'message': 'Email service is not properly configured. Please set EMAIL_PASSWORD in .env file with your Gmail App Password. Visit: https://myaccount.google.com/apppasswords'
-            }), 500
-        
+        # Send the reply email via Node.js email server
         result = send_reply_email(
-            mail=mail,
+            mail=None,
             recipient_email=contact['email'],
             recipient_name=contact['fullName'],
             message_body=message,
@@ -378,24 +364,24 @@ def send_contact_reply(contact_id):
         
         if not result['success']:
             print(f"[SEND REPLY ERROR] Failed to send email: {result['message']}")
+            return jsonify(result), 500
         
-        if result['success']:
-            # Log the sent email (optional: add to a sent_emails collection)
-            try:
-                sent_emails_collection = db['sent_emails']
-                sent_emails_collection.insert_one({
-                    'contact_id': ObjectId(contact_id),
-                    'contact_email': contact['email'],
-                    'contact_name': contact['fullName'],
-                    'message': message,
-                    'service_type': contact.get('serviceInterestedIn', 'General Inquiry'),
-                    'sent_at': datetime.utcnow(),
-                    'status': 'sent'
-                })
-            except Exception as log_err:
-                print(f"Warning: Could not log sent email: {str(log_err)}")
+        # Log the sent email
+        try:
+            sent_emails_collection = db['sent_emails']
+            sent_emails_collection.insert_one({
+                'contact_id': ObjectId(contact_id),
+                'contact_email': contact['email'],
+                'contact_name': contact['fullName'],
+                'message': message,
+                'service_type': contact.get('serviceInterestedIn', 'General Inquiry'),
+                'sent_at': datetime.utcnow(),
+                'status': 'sent'
+            })
+        except Exception as log_err:
+            print(f"Warning: Could not log sent email: {str(log_err)}")
         
-        return jsonify(result), 200 if result['success'] else 500
+        return jsonify(result), 200
     
     except Exception as e:
         return jsonify({

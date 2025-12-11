@@ -1,6 +1,5 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from flask_mail import Mail
 
 import bcrypt
 import os
@@ -43,28 +42,6 @@ app.static_url_path = '/uploads'
 app.static_folder = UPLOAD_FOLDER
 
 CORS(app)
-
-# Configure Flask-Mail
-app.config['MAIL_SERVER'] = os.getenv('MAIL_SERVER', 'smtp.gmail.com')
-app.config['MAIL_PORT'] = int(os.getenv('MAIL_PORT', 587))
-app.config['MAIL_USE_TLS'] = os.getenv('MAIL_USE_TLS', 'True').lower() == 'true'
-app.config['MAIL_USERNAME'] = os.getenv('EMAIL_USER', 'primitivegang901@gmail.com')
-# Remove quotes and spaces from password for Gmail app password format
-email_password = os.getenv('EMAIL_PASSWORD', '').strip().strip('"').replace(' ', '')
-app.config['MAIL_PASSWORD'] = email_password
-app.config['MAIL_DEFAULT_SENDER'] = os.getenv('EMAIL_USER', 'primitivegang901@gmail.com')
-app.config['MAIL_SUPPRESS_SEND'] = False
-
-# Check if email credentials are properly configured
-if not app.config['MAIL_PASSWORD']:
-    print("[WARNING] EMAIL_PASSWORD is not set in .env file!")
-    print("Email functionality will not work. Please configure Gmail App Password.")
-    print("See .env file for instructions.")
-else:
-    print("[OK] Email credentials loaded from .env file")
-
-# Initialize Flask-Mail
-mail = Mail(app)
 
 # Custom JSON encoder for datetime objects
 class DateTimeEncoder(json.JSONEncoder):
@@ -361,7 +338,7 @@ def request_otp():
         logger.info(f"[OTP STORED] OTP stored in database for email: {email}")
         
         # Send OTP via email
-        result = send_otp_email(mail, email, otp_code)
+        result = send_otp_email(None, email, otp_code)
         
         if result['success']:
             logger.info(f"[OTP SENT] OTP sent successfully to {email}")
@@ -579,4 +556,6 @@ def internal_error(error):
 
 if __name__ == '__main__':
     init_admin()
-    app.run(debug=True, port=5000)
+    debug_mode = os.getenv('FLASK_DEBUG', 'False').lower() == 'true'
+    port = int(os.getenv('FLASK_PORT', 5001))
+    app.run(debug=debug_mode, port=port, host='0.0.0.0')
