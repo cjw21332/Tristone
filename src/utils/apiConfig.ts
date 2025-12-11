@@ -13,8 +13,25 @@ const getApiBaseUrl = (): string => {
     return 'http://localhost:5000';
   }
 
-  // In production, prefer same-origin API so frontend and backend share the host
-  // (e.g. if frontend is served at https://tristone.onrender.com, use that origin)
+  // Detect Electron (renderer) via userAgent and detect production build (Vite)
+  const isElectron = typeof navigator !== 'undefined' &&
+                     !!navigator.userAgent &&
+                     navigator.userAgent.toLowerCase().includes('electron');
+
+  const isProdBuild = typeof (import.meta as any) !== 'undefined' &&
+                      !!(import.meta as any).env &&
+                      !!(import.meta as any).env.PROD;
+
+  // If running in Electron or this is a production build, explicitly use the
+  // hosted frontend/backend origin for API calls (the user requested the
+  // production endpoint `https://tristone.onrender.com` for Electron/production).
+  if (isElectron || isProdBuild) {
+    return 'https://tristone.onrender.com';
+  }
+
+  // Otherwise prefer same-origin when available (e.g., when frontend is
+  // served from the same host as the API). This helps when deploying both
+  // frontend and backend under the same domain.
   try {
     const origin = window.location.origin;
     if (origin && origin !== 'null') {
@@ -24,7 +41,7 @@ const getApiBaseUrl = (): string => {
     // ignore and fallback
   }
 
-  // Fallback to the known backend hostname
+  // Last-resort fallback
   return 'https://tristonebackend.onrender.com';
 };
 
