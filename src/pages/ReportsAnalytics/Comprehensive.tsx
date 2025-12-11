@@ -15,6 +15,7 @@ import Sidebar from '../../components/Layout/Sidebar';
 import SuccessModal from '../../components/SuccessModal';
 import ErrorModal from '../../components/ErrorModal';
 import { generateComprehensiveReport } from '../../utils/comprehensiveReportPDF';
+import { API_BASE_URL } from '../../utils/apiConfig';
 
 interface Project {
   _id: string;
@@ -113,7 +114,7 @@ export default function ComprehensiveReports() {
         setLoading(true);
 
         // Fetch projects
-        const projectsRes = await fetch('http://localhost:5000/api/projects');
+        const projectsRes = await fetch(`${API_BASE_URL}/api/projects`);
         if (projectsRes.ok) {
           const projectsData = await projectsRes.json();
           setProjects(projectsData);
@@ -122,28 +123,28 @@ export default function ComprehensiveReports() {
         }
 
         // Fetch project costs
-        const costsRes = await fetch('http://localhost:5000/api/project-costs');
+        const costsRes = await fetch(`${API_BASE_URL}/api/project-costs`);
         if (costsRes.ok) {
           const costsData = await costsRes.json();
           setCosts(costsData.items || []);
         }
 
         // Fetch payroll
-        const payrollRes = await fetch('http://localhost:5000/api/payroll');
+        const payrollRes = await fetch(`${API_BASE_URL}/api/payroll`);
         if (payrollRes.ok) {
           const payrollData = await payrollRes.json();
           setPayroll(payrollData);
         }
 
         // Fetch inventory
-        const inventoryRes = await fetch('http://localhost:5000/api/inventory');
+        const inventoryRes = await fetch(`${API_BASE_URL}/api/inventory`);
         if (inventoryRes.ok) {
           const inventoryData = await inventoryRes.json();
           setInventory(inventoryData.items || []);
         }
 
         // Fetch time entries
-        const timeRes = await fetch('http://localhost:5000/api/time-entries');
+        const timeRes = await fetch(`${API_BASE_URL}/api/time-entries`);
         if (timeRes.ok) {
           const timeData = await timeRes.json();
           setTimeEntries(timeData);

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Search, Trash2, Eye, ChevronLeft, ChevronRight, AlertCircle, Mail, Phone, Briefcase, Calendar } from 'lucide-react';
+import { API_BASE_URL } from '../../utils/apiConfig';
 import Sidebar from '../../components/Layout/Sidebar';
 
 interface Contact {
@@ -38,7 +39,7 @@ export default function Contacts() {
     const fetchContacts = async () => {
       setIsLoading(true);
       try {
-        const response = await fetch('http://localhost:5000/api/contacts');
+        const response = await fetch(`${API_BASE_URL}/api/contacts`);
         if (response.ok) {
           const data = await response.json();
           if (data.success && Array.isArray(data.contacts)) {
@@ -96,7 +97,7 @@ export default function Contacts() {
     if (!window.confirm('Are you sure you want to delete this contact?')) return;
 
     try {
-      const response = await fetch(`http://localhost:5000/api/contacts/${id}`, {
+      const response = await fetch(`${API_BASE_URL}/api/contacts/${id}`, {
         method: 'DELETE'
       });
 
@@ -125,7 +126,7 @@ export default function Contacts() {
     setIsSendingReply(true);
     try {
       // Send reply to backend API
-      const response = await fetch(`http://localhost:5000/api/contacts/${selectedContact._id}/send-reply`, {
+      const response = await fetch(`${API_BASE_URL}/api/contacts/${selectedContact._id}/send-reply`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronDown } from 'lucide-react';
+import { API_BASE_URL } from '../../utils/apiConfig';
 import { PROJECT_CATEGORIES } from '../../constants/projectCategories';
 
 interface AddProjectModalProps {
@@ -105,7 +106,7 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
 
       if (editMode && initialData?.id) {
         // Update existing project
-        response = await fetch(`http://localhost:5000/api/projects/${initialData.id}`, {
+        response = await fetch(`${API_BASE_URL}/api/projects/${initialData.id}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -121,7 +122,7 @@ export default function AddProjectModal({ isOpen, onClose, onSubmit, editMode = 
         });
       } else {
         // Create new project
-        response = await fetch('http://localhost:5000/api/projects/add', {
+        response = await fetch(`${API_BASE_URL}/api/projects/add`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

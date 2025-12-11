@@ -1,6 +1,7 @@
 import { useState, useRef, KeyboardEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { API_BASE_URL } from '../utils/apiConfig';
 import SuccessModal from '../components/SuccessModal';
 import ErrorModal from '../components/ErrorModal';
 
@@ -73,7 +74,7 @@ function VerifyOTP() {
 
     try {
       // Call backend to verify OTP
-      const response = await fetch('http://localhost:5000/api/verify-otp', {
+      const response = await fetch(`${API_BASE_URL}/api/verify-otp`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -116,7 +117,7 @@ function VerifyOTP() {
 
     try {
       // Call backend to request new OTP
-      const response = await fetch('http://localhost:5000/api/request-otp', {
+      const response = await fetch(`${API_BASE_URL}/api/request-otp`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'

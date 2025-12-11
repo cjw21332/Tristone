@@ -6,6 +6,7 @@ import AddInventoryModal, { InventoryFormData } from '../../components/Inventory
 import EditInventoryModal, { EditInventoryFormData, InventoryItem } from '../../components/InventoryMaterials/EditInventoryModal';
 import MaterialsAdjustmentModal, { AdjustmentData } from '../../components/InventoryMaterials/MaterialsAdjustmentModal';
 import AdjustmentHistoryModal from '../../components/InventoryMaterials/AdjustmentHistoryModal';
+import { API_BASE_URL } from '../../utils/apiConfig';
 
 interface InventoryItemData {
   _id: string;
@@ -70,7 +71,7 @@ export default function InventoryMaterials() {
   useEffect(() => {
     const fetchProjects = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/projects');
+        const response = await fetch(`${API_BASE_URL}/api/projects`);
         if (response.ok) {
           const projectsData = await response.json();
           if (Array.isArray(projectsData)) {
@@ -134,7 +135,7 @@ export default function InventoryMaterials() {
 
   const handleAddItem = async (formData: InventoryFormData) => {
     try {
-      const response = await fetch('http://localhost:5000/api/inventory', {
+      const response = await fetch(`${API_BASE_URL}/api/inventory`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -155,7 +156,7 @@ export default function InventoryMaterials() {
         const data = await response.json();
         if (data.success) {
           // Refresh inventory
-          const response = await fetch('http://localhost:5000/api/inventory');
+          const response = await fetch(`${API_BASE_URL}/api/inventory`);
           if (response.ok) {
             const updatedData = await response.json();
             if (updatedData.success) {
@@ -192,7 +193,7 @@ export default function InventoryMaterials() {
     if (!selectedItem) return;
 
     try {
-      const response = await fetch(`http://localhost:5000/api/inventory/${selectedItem._id}`, {
+      const response = await fetch(`${API_BASE_URL}/api/inventory/${selectedItem._id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -211,7 +212,7 @@ export default function InventoryMaterials() {
         const data = await response.json();
         if (data.success) {
           // Refresh inventory
-          const response = await fetch('http://localhost:5000/api/inventory');
+          const response = await fetch(`${API_BASE_URL}/api/inventory`);
           if (response.ok) {
             const updatedData = await response.json();
             if (updatedData.success) {
@@ -257,7 +258,7 @@ export default function InventoryMaterials() {
     setSelectedItemForAdjustment(item);
     
     try {
-      const response = await fetch(`http://localhost:5000/api/inventory/${item._id}/adjustment-history`);
+      const response = await fetch(`${API_BASE_URL}/api/inventory/${item._id}/adjustment-history`);
       if (response.ok) {
         const data = await response.json();
         if (data.success) {
@@ -273,7 +274,7 @@ export default function InventoryMaterials() {
 
   const handleMaterialsAdjustment = async (adjustmentData: AdjustmentData) => {
     try {
-      const response = await fetch(`http://localhost:5000/api/inventory/${adjustmentData.itemId}/adjust-quantity`, {
+      const response = await fetch(`${API_BASE_URL}/api/inventory/${adjustmentData.itemId}/adjust-quantity`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -287,7 +288,7 @@ export default function InventoryMaterials() {
         const data = await response.json();
         if (data.success) {
           // Refresh inventory
-          const response = await fetch('http://localhost:5000/api/inventory');
+          const response = await fetch(`${API_BASE_URL}/api/inventory`);
           if (response.ok) {
             const updatedData = await response.json();
             if (updatedData.success) {

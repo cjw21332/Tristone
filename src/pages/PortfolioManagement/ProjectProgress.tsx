@@ -5,6 +5,7 @@ import { Plus, MoreVertical, Edit2, Trash2, ArrowLeft, Folder, FileText, Image a
 import Sidebar from '../../components/Layout/Sidebar';
 import AddEntryModal from '../../components/PortfolioManagement/ProjectProgress/AddEntryModal';
 import RenameModal from '../../components/PortfolioManagement/ProjectProgress/RenameModal';
+import { API_BASE_URL } from '../../utils/apiConfig';
 
 interface ProgressReport {
   id: string;
@@ -84,7 +85,7 @@ export default function ProjectProgress() {
       setReportError(null);
       try {
         const response = await fetch(
-          `http://localhost:5000/api/projects/${projectId}/files-and-progress?type=progress_entry`
+          `${API_BASE_URL}/api/projects/${projectId}/files-and-progress?type=progress_entry`
         );
         
         if (!response.ok) {
@@ -138,7 +139,7 @@ export default function ProjectProgress() {
         // Filter by parent_id to get only items in current folder
         const parentIdParam = currentFolderId ? `&parent_id=${currentFolderId}` : '&parent_id=root';
         const response = await fetch(
-          `http://localhost:5000/api/projects/${projectId}/files-and-progress?type=file&type=folder${parentIdParam}`
+          `${API_BASE_URL}/api/projects/${projectId}/files-and-progress?type=file&type=folder${parentIdParam}`
         );
         
         if (!response.ok) {
@@ -229,7 +230,7 @@ export default function ProjectProgress() {
       }
 
       const response = await fetch(
-        `http://localhost:5000/api/projects/${projectId}/progress-entries`,
+        `${API_BASE_URL}/api/projects/${projectId}/progress-entries`,
         {
           method: 'POST',
           body: formData
@@ -279,7 +280,7 @@ export default function ProjectProgress() {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/projects/${projectId}/items/${selectedReportId}`,
+        `${API_BASE_URL}/api/projects/${projectId}/items/${selectedReportId}`,
         {
           method: 'PATCH',
           headers: {
@@ -322,7 +323,7 @@ export default function ProjectProgress() {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/projects/${projectId}/items/${reportId}`,
+        `${API_BASE_URL}/api/projects/${projectId}/items/${reportId}`,
         {
           method: 'DELETE',
           headers: {
@@ -356,7 +357,7 @@ export default function ProjectProgress() {
     setIsUpdatingStatus(true);
     try {
       const response = await fetch(
-        `http://localhost:5000/api/projects/${projectId}/status`,
+        `${API_BASE_URL}/api/projects/${projectId}/status`,
         {
           method: 'PATCH',
           headers: {
@@ -432,7 +433,7 @@ export default function ProjectProgress() {
       }
       
       const response = await fetch(
-        `http://localhost:5000/api/projects/${projectId}/folders`,
+        `${API_BASE_URL}/api/projects/${projectId}/folders`,
         {
           method: 'POST',
           headers: {
@@ -494,7 +495,7 @@ export default function ProjectProgress() {
         }
         
         const response = await fetch(
-          `http://localhost:5000/api/projects/${projectId}/files`,
+          `${API_BASE_URL}/api/projects/${projectId}/files`,
           {
             method: 'POST',
             body: formData
@@ -544,7 +545,7 @@ export default function ProjectProgress() {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/projects/${projectId}/items/${selectedFileId}`,
+        `${API_BASE_URL}/api/projects/${projectId}/items/${selectedFileId}`,
         {
           method: 'PATCH',
           headers: {
@@ -587,7 +588,7 @@ export default function ProjectProgress() {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/projects/${projectId}/items/${fileId}`,
+        `${API_BASE_URL}/api/projects/${projectId}/items/${fileId}`,
         {
           method: 'DELETE',
           headers: {
@@ -633,7 +634,7 @@ export default function ProjectProgress() {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/projects/${projectId}/files/${file.id}/download`
+        `${API_BASE_URL}/api/projects/${projectId}/files/${file.id}/download`
       );
 
       if (!response.ok) {

@@ -8,6 +8,7 @@ import ErrorModal from '../components/ErrorModal';
 import EditExpenseModal, { ExpenseFormData } from '../components/ExpenseReview/EditExpenseModal';
 import ExportReportModal from '../components/ExportReportModal';
 import ReceiptPreviewModal from '../components/ReceiptPreviewModal';
+import { API_BASE_URL } from '../utils/apiConfig';
 
 interface CostEntry {
   _id: string;
@@ -57,7 +58,7 @@ export default function ExpenseReviewApproval() {
   useEffect(() => {
     const fetchProjects = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/projects');
+        const response = await fetch(`${API_BASE_URL}/api/projects`);
         if (!response.ok) {
           throw new Error(`Failed to fetch projects: ${response.status}`);
         }
@@ -81,7 +82,7 @@ export default function ExpenseReviewApproval() {
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/project-costs');
+        const response = await fetch(`${API_BASE_URL}/api/project-costs`);
         if (!response.ok) {
           throw new Error(`Failed to fetch project costs: ${response.status}`);
         }
@@ -111,7 +112,7 @@ export default function ExpenseReviewApproval() {
 
       setIsLoading(true);
       try {
-        const response = await fetch(`http://localhost:5000/api/project-costs/${costId}`);
+        const response = await fetch(`${API_BASE_URL}/api/project-costs/${costId}`);
         if (!response.ok) {
           throw new Error(`Failed to fetch cost entry: ${response.status}`);
         }

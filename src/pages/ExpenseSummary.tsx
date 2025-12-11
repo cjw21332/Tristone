@@ -6,6 +6,7 @@ import Sidebar from '../components/Layout/Sidebar';
 import SuccessModal from '../components/SuccessModal';
 import ErrorModal from '../components/ErrorModal';
 import { generateExpenseSummaryPDF, generateExpenseSummaryExcel } from '../utils/expenseSummaryGenerator';
+import { API_BASE_URL } from '../utils/apiConfig';
 
 interface ExpenseCategory {
   category: string;
@@ -82,7 +83,7 @@ export default function ExpenseSummary() {
     const fetchProjectCosts = async () => {
       setIsLoading(true);
       try {
-        const response = await fetch('http://localhost:5000/api/project-costs');
+        const response = await fetch(`${API_BASE_URL}/api/project-costs`);
         if (!response.ok) {
           throw new Error(`Failed to fetch project costs: ${response.status}`);
         }
@@ -126,7 +127,7 @@ export default function ExpenseSummary() {
   useEffect(() => {
     const fetchProjects = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/projects');
+        const response = await fetch(`${API_BASE_URL}/api/projects`);
         if (!response.ok) {
           throw new Error(`Failed to fetch projects: ${response.status}`);
         }

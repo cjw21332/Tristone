@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, MoreVertical, ChevronDown, Edit, Trash2 } from 'lucide-react';
 import Sidebar from '../../components/Layout/Sidebar';
 import AddProjectModal, { ProjectData } from '../../components/PortfolioManagement/AddProjectModal';
+import { API_BASE_URL } from '../../utils/apiConfig';
 
 interface Project {
   id: string;
@@ -62,7 +63,7 @@ export default function PortfolioManagement() {
     setError(null);
 
     try {
-      const response = await fetch('http://localhost:5000/api/projects');
+      const response = await fetch(`${API_BASE_URL}/api/projects`);
 
       if (!response.ok) {
         throw new Error(`Failed to fetch projects: ${response.status}`);
@@ -144,7 +145,7 @@ export default function PortfolioManagement() {
     }
 
     try {
-      const response = await fetch(`http://localhost:5000/api/projects/${projectId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/projects/${projectId}`, {
         method: 'DELETE',
       });
 

@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Edit2, Plus, Trash2 } from 'lucide-react';
 import Sidebar from '../components/Layout/Sidebar';
+import { API_BASE_URL } from '../utils/apiConfig';
 
 interface ProgressEntryData {
   id: string;
@@ -80,7 +81,7 @@ export default function ProgressEntry() {
       setIsDeletingImage(true);
       try {
         const response = await fetch(
-          `http://localhost:5000/api/projects/${entryData.projectId}/progress-entries/${entryData.id}/photos/${imageIndex}`,
+          `${API_BASE_URL}/api/projects/${entryData.projectId}/progress-entries/${entryData.id}/photos/${imageIndex}`,
           {
             method: 'DELETE',
             headers: {
@@ -255,7 +256,7 @@ export default function ProgressEntry() {
                     {image.url ? (
                       <>
                         <img 
-                          src={image.url.startsWith('/api') ? `http://localhost:5000${image.url}` : image.url} 
+                          src={image.url.startsWith('/api') ? `${API_BASE_URL}${image.url}` : image.url} 
                           alt={image.name} 
                           className="w-full h-full object-cover"
                           onError={(e) => {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import ErrorModal from '../components/ErrorModal';
+import { API_BASE_URL } from '../utils/apiConfig';
 
 function ForgotPassword() {
   const navigate = useNavigate();
@@ -14,7 +15,7 @@ function ForgotPassword() {
       setIsRequestingOTP(true);
       try {
         // Request OTP from backend
-        const response = await fetch('http://localhost:5000/api/request-otp', {
+        const response = await fetch(`${API_BASE_URL}/api/request-otp`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json'

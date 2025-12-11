@@ -54,7 +54,8 @@ const POSITIONS = [
   'Helper'
 ];
 
-const API_BASE = 'http://localhost:5000/api';
+import { API_BASE_URL } from '../../utils/apiConfig';
+const API_BASE = `${API_BASE_URL}/api`;
 
 // Helper function to format time from ISO string to HH:MM AM/PM
 const formatTimeDisplay = (timeString: string): string => {

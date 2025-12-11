@@ -5,6 +5,7 @@ import Sidebar from '../../components/Layout/Sidebar';
 import SuccessModal from '../../components/SuccessModal';
 import ErrorModal from '../../components/ErrorModal';
 import { generateReportsAnalyticsPDF } from '../../utils/reportsAnalyticsGenerator';
+import { API_BASE_URL } from '../../utils/apiConfig';
 
 interface Report {
   id: string;
@@ -54,7 +55,7 @@ export default function ReportsAnalytics() {
     const fetchFilterOptions = async () => {
       try {
         setLoading(true);
-        const response = await fetch('http://localhost:5000/api/reports/filters');
+        const response = await fetch(`${API_BASE_URL}/api/reports/filters`);
         if (response.ok) {
           const data = await response.json();
           setAvailableProjects(data.filters.projects);
@@ -78,17 +79,17 @@ export default function ReportsAnalytics() {
           date_range: dateRange
         });
 
-        const response = await fetch(`http://localhost:5000/api/reports/dashboard-stats?${params}`);
+        const response = await fetch(`${API_BASE_URL}/api/reports/dashboard-stats?${params}`);
         if (response.ok) {
           const data = await response.json();
           setDashboardStats(data.stats);
         }
 
         // Fetch payroll, expenses, employee and time entry data to calculate accurate stats
-        const payrollResponse = await fetch('http://localhost:5000/api/payroll');
-        const employeesResponse = await fetch('http://localhost:5000/api/employees');
-        const timeEntriesResponse = await fetch('http://localhost:5000/api/time-entries');
-        const projectCostsResponse = await fetch('http://localhost:5000/api/project-costs');
+        const payrollResponse = await fetch(`${API_BASE_URL}/api/payroll`);
+        const employeesResponse = await fetch(`${API_BASE_URL}/api/employees`);
+        const timeEntriesResponse = await fetch(`${API_BASE_URL}/api/time-entries`);
+        const projectCostsResponse = await fetch(`${API_BASE_URL}/api/project-costs`);
 
         if (payrollResponse.ok && employeesResponse.ok && timeEntriesResponse.ok && projectCostsResponse.ok) {
           const payrollData = await payrollResponse.json();
@@ -169,15 +170,15 @@ export default function ReportsAnalytics() {
         });
 
         // Fetch reports from backend
-        const response = await fetch(`http://localhost:5000/api/reports/generate?${params}`);
+        const response = await fetch(`${API_BASE_URL}/api/reports/generate?${params}`);
         if (response.ok) {
           let reportsData = await response.json();
           let reports = reportsData.reports || [];
 
           // Fetch actual expenses and payroll data to enhance reports
-          const projectCostsResponse = await fetch('http://localhost:5000/api/project-costs');
-          const payrollResponse = await fetch('http://localhost:5000/api/payroll');
-          const timeEntriesResponse = await fetch('http://localhost:5000/api/time-entries');
+          const projectCostsResponse = await fetch(`${API_BASE_URL}/api/project-costs`);
+          const payrollResponse = await fetch(`${API_BASE_URL}/api/payroll`);
+          const timeEntriesResponse = await fetch(`${API_BASE_URL}/api/time-entries`);
           
           if (projectCostsResponse.ok && payrollResponse.ok && timeEntriesResponse.ok) {
             const projectCostsData = await projectCostsResponse.json();
@@ -249,9 +250,9 @@ export default function ReportsAnalytics() {
       setLoading(true);
 
       // Fetch fresh project-specific data for the report
-      const projectCostsResponse = await fetch('http://localhost:5000/api/project-costs');
-      const payrollResponse = await fetch('http://localhost:5000/api/payroll');
-      const timeEntriesResponse = await fetch('http://localhost:5000/api/time-entries');
+      const projectCostsResponse = await fetch(`${API_BASE_URL}/api/project-costs`);
+      const payrollResponse = await fetch(`${API_BASE_URL}/api/payroll`);
+      const timeEntriesResponse = await fetch(`${API_BASE_URL}/api/time-entries`);
 
       if (!projectCostsResponse.ok || !payrollResponse.ok || !timeEntriesResponse.ok) {
         throw new Error('Failed to fetch report data');

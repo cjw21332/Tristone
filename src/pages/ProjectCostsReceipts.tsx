@@ -6,6 +6,7 @@ import Sidebar from '../components/Layout/Sidebar';
 import NewProjectModal, { ProjectFormData } from '../components/ProjectCosts/NewProjectModal';
 import { generateProjectCostsReport } from '../utils/projectCostsReportPDF';
 import { generateProjectCostsExcel } from '../utils/projectCostsExcel';
+import { API_BASE_URL } from '../utils/apiConfig';
 
 interface CostEntry {
   _id: string;
@@ -50,7 +51,7 @@ export default function ProjectCostsReceipts() {
   useEffect(() => {
     const fetchProjects = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/projects');
+        const response = await fetch(`${API_BASE_URL}/api/projects`);
         if (!response.ok) {
           throw new Error(`Failed to fetch projects: ${response.status}`);
         }
@@ -76,7 +77,7 @@ export default function ProjectCostsReceipts() {
     const fetchProjectCosts = async () => {
       setIsLoading(true);
       try {
-        const response = await fetch('http://localhost:5000/api/project-costs');
+        const response = await fetch(`${API_BASE_URL}/api/project-costs`);
         if (!response.ok) {
           throw new Error(`Failed to fetch project costs: ${response.status}`);
         }
@@ -185,7 +186,7 @@ export default function ProjectCostsReceipts() {
       const cost = parseFloat(projectData.unitCost) || 0;
       const total = qty * cost;
 
-      const response = await fetch('http://localhost:5000/api/project-costs', {
+      const response = await fetch(`${API_BASE_URL}/api/project-costs`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
