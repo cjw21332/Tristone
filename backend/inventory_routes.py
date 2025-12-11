@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify
 from bson import ObjectId
-from db import get_db
+from .db import get_db
 from datetime import datetime
 
 inventory_bp = Blueprint('inventory_bp', __name__)

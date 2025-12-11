@@ -1,8 +1,8 @@
 from flask import Blueprint, request, jsonify, current_app
 from bson import ObjectId
-from db import get_db
+from .db import get_db
 from datetime import datetime
-from email_service import send_reply_email
+from .email_service import send_reply_email
 
 contacts_bp = Blueprint('contacts_bp', __name__)
 

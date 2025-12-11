@@ -11,14 +11,14 @@ import string
 from datetime import datetime, timedelta
 from functools import wraps
 from dotenv import load_dotenv
-from project_routes import project_bp
-from project_progress_routes import progress_bp
-from project_costs_routes import costs_bp
-from inventory_routes import inventory_bp
-from payroll_routes import payroll_bp
-from reports_routes import reports_bp
-from contacts_routes import contacts_bp
-from email_service import send_otp_email
+from .project_routes import project_bp
+from .project_progress_routes import progress_bp
+from .project_costs_routes import costs_bp
+from .inventory_routes import inventory_bp
+from .payroll_routes import payroll_bp
+from .reports_routes import reports_bp
+from .contacts_routes import contacts_bp
+from .email_service import send_otp_email
 
 # Load environment variables from .env file
 load_dotenv()
@@ -76,7 +76,7 @@ app.register_blueprint(contacts_bp, url_prefix='/api')
 SECRET_KEY = os.environ.get('SECRET_KEY', 'tristone-construction-secret-key-2025')
 JWT_EXPIRATION_HOURS = 24
 
-from db import get_db
+from .db import get_db
 
 # Use shared DB helper
 db = get_db()
