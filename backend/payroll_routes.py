@@ -16,10 +16,13 @@ time_entries_collection = db['time_entries']
 def get_employees():
     """Fetch all employees"""
     try:
-        employees = list(employees_collection.find({}, {'_id': 1, 'name': 1, 'position': 1, 'rate': 1, 'dateAdded': 1}))
+        employees = list(employees_collection.find({}, {'_id': 1, 'name': 1, 'position': 1, 'rate': 1, 'overtimeRate': 1, 'dateAdded': 1}))
         # Convert ObjectId to string for JSON serialization
         for emp in employees:
             emp['_id'] = str(emp['_id'])
+            # Ensure overtime rate exists
+            if 'overtimeRate' not in emp:
+                emp['overtimeRate'] = emp.get('rate', 0) * 1.5  # Default to 1.5x regular rate
         return jsonify(employees), 200
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -34,10 +37,15 @@ def add_employee():
         if not data.get('name') or not data.get('position'):
             return jsonify({'error': 'Name and position are required'}), 400
         
+        regular_rate = float(data.get('rate', 0))
+        # Default overtime rate to 1.5x regular rate if not provided
+        overtime_rate = float(data.get('overtimeRate', regular_rate * 1.5))
+        
         employee = {
             'name': data.get('name'),
             'position': data.get('position'),
-            'rate': float(data.get('rate', 0)),
+            'rate': regular_rate,
+            'overtimeRate': overtime_rate,
             'dateAdded': datetime.utcnow()
         }
         
@@ -54,10 +62,14 @@ def update_employee(employee_id):
     try:
         data = request.get_json()
         
+        regular_rate = float(data.get('rate', 0))
+        overtime_rate = float(data.get('overtimeRate', regular_rate * 1.5))
+        
         update_data = {
             'name': data.get('name'),
             'position': data.get('position'),
-            'rate': float(data.get('rate', 0))
+            'rate': regular_rate,
+            'overtimeRate': overtime_rate
         }
         
         result = employees_collection.update_one(
@@ -289,11 +301,17 @@ def add_time_entry():
             
             # Calculate hours worked
             try:
-                time_in = datetime.fromisoformat(str(data.get('timeIn')).replace('Z', '+00:00'))
-                time_out = datetime.fromisoformat(str(data.get('timeOut')).replace('Z', '+00:00'))
+                time_in_str = str(data.get('timeIn')).strip()
+                time_out_str = str(data.get('timeOut')).strip()
+                
+                # Parse ISO datetime strings (format: YYYY-MM-DDTHH:MM:SS)
+                time_in = datetime.fromisoformat(time_in_str.replace('Z', '+00:00'))
+                time_out = datetime.fromisoformat(time_out_str.replace('Z', '+00:00'))
+                
                 hours_worked = (time_out - time_in).total_seconds() / 3600
                 hours_worked = round(hours_worked, 2)
-            except:
+            except Exception as e:
+                print(f"Error calculating hours: {e}")
                 hours_worked = 0
             
             time_entry = {

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Search, Trash2, Eye, ChevronLeft, ChevronRight, AlertCircle, Mail, Phone, Briefcase, Calendar } from 'lucide-react';
+import { Search, Trash2, Eye, ChevronLeft, ChevronRight, AlertCircle, Mail, Briefcase, Calendar } from 'lucide-react';
 import { API_BASE_URL } from '../../utils/apiConfig';
 import Sidebar from '../../components/Layout/Sidebar';
 
@@ -8,13 +8,30 @@ interface Contact {
   _id: string;
   fullName: string;
   email: string;
-  date: string;
-  serviceInterestedIn: string;
-  projectDetail: string;
+  date?: string;
+  preferredDate?: string;
+  serviceInterestedIn?: string;
+  service?: string;
+  projectDetail?: string;
+  projectDetails?: string;
   phone?: string;
   status?: string;
   createdAt?: string;
 }
+
+// Helper to get the correct field value from either old or new schema
+const getContactField = (contact: Contact, fieldName: 'date' | 'service' | 'projectDetail') => {
+  switch (fieldName) {
+    case 'date':
+      return contact.preferredDate || contact.date || contact.createdAt || '';
+    case 'service':
+      return contact.serviceInterestedIn || contact.service || '';
+    case 'projectDetail':
+      return contact.projectDetail || contact.projectDetails || '';
+    default:
+      return '';
+  }
+};
 
 export default function Contacts() {
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -49,8 +66,9 @@ export default function Contacts() {
             // Extract unique services
             const uniqueServiceSet = new Set<string>();
             data.contacts.forEach((c: Contact) => {
-              if (typeof c.serviceInterestedIn === 'string') {
-                uniqueServiceSet.add(c.serviceInterestedIn);
+              const service = getContactField(c, 'service');
+              if (typeof service === 'string' && service) {
+                uniqueServiceSet.add(service);
               }
             });
             const uniqueServices = Array.from(uniqueServiceSet);
@@ -77,7 +95,10 @@ export default function Contacts() {
 
     // Filter by service
     if (service !== 'All Services') {
-      filtered = filtered.filter(contact => contact.serviceInterestedIn === service);
+      filtered = filtered.filter(contact => {
+        const contactService = getContactField(contact, 'service');
+        return contactService === service;
+      });
     }
 
     // Filter by search query
@@ -161,15 +182,41 @@ export default function Contacts() {
   const paginatedContacts = filteredContacts.slice(startIndex, startIndex + itemsPerPage);
 
   const formatDate = (dateString: string) => {
+    if (!dateString) return 'No date';
+    
     try {
-      const date = new Date(dateString);
+      // Handle ISO date format (YYYY-MM-DDTHH:MM:SS or YYYY-MM-DD)
+      let date: Date;
+      
+      if (typeof dateString === 'string') {
+        // If it looks like an ISO date, parse it directly
+        if (dateString.includes('T') || /^\d{4}-\d{2}-\d{2}/.test(dateString)) {
+          date = new Date(dateString);
+        } else if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(dateString)) {
+          // Handle MM/DD/YYYY or M/D/YYYY format
+          const parts = dateString.split('/');
+          date = new Date(parseInt(parts[2]), parseInt(parts[0]) - 1, parseInt(parts[1]));
+        } else {
+          // Try parsing as-is
+          date = new Date(dateString);
+        }
+      } else {
+        date = new Date(dateString);
+      }
+      
+      // Validate the date is valid
+      if (isNaN(date.getTime())) {
+        return dateString || 'Invalid Date';
+      }
+      
       return date.toLocaleDateString('en-US', { 
         year: 'numeric', 
         month: 'short', 
         day: 'numeric' 
       });
-    } catch {
-      return dateString;
+    } catch (err) {
+      console.warn('Date formatting error for:', dateString, err);
+      return dateString || 'Invalid Date';
     }
   };
 
@@ -204,10 +251,25 @@ export default function Contacts() {
               <p className="text-xs text-gray-600 font-semibold mb-2">This Month</p>
               <p className="text-3xl font-bold text-[#FA5426]">
                 {contacts.filter(c => {
-                  const contactDate = new Date(c.date);
-                  const now = new Date();
-                  return contactDate.getMonth() === now.getMonth() && 
-                         contactDate.getFullYear() === now.getFullYear();
+                  try {
+                    let contactDate: Date;
+                    if (c.date.includes('T') || /^\d{4}-\d{2}-\d{2}/.test(c.date)) {
+                      contactDate = new Date(c.date);
+                    } else if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(c.date)) {
+                      const parts = c.date.split('/');
+                      contactDate = new Date(parseInt(parts[2]), parseInt(parts[0]) - 1, parseInt(parts[1]));
+                    } else {
+                      contactDate = new Date(c.date);
+                    }
+                    
+                    if (isNaN(contactDate.getTime())) return false;
+                    
+                    const now = new Date();
+                    return contactDate.getMonth() === now.getMonth() && 
+                           contactDate.getFullYear() === now.getFullYear();
+                  } catch {
+                    return false;
+                  }
                 }).length}
               </p>
             </div>
@@ -309,11 +371,11 @@ export default function Contacts() {
                             {contact.email}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-600">
-                            {formatDate(contact.date)}
+                            {formatDate(getContactField(contact, 'date'))}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-600">
                             <span className="inline-block bg-blue-50 text-blue-700 px-3 py-1 rounded-full text-xs font-medium">
-                              {contact.serviceInterestedIn}
+                              {getContactField(contact, 'service')}
                             </span>
                           </td>
                           <td className="px-6 py-4 text-sm">
@@ -446,22 +508,13 @@ export default function Contacts() {
                   <p className="text-gray-900 font-medium mt-2">{selectedContact.email}</p>
                 </div>
 
-                {/* Phone */}
-                <div>
-                  <label className="text-sm font-semibold text-gray-600 uppercase tracking-wider flex items-center gap-2">
-                    <Phone className="w-4 h-4" />
-                    Phone
-                  </label>
-                  <p className="text-gray-900 font-medium mt-2">{selectedContact.phone || 'Not provided'}</p>
-                </div>
-
                 {/* Date */}
                 <div>
                   <label className="text-sm font-semibold text-gray-600 uppercase tracking-wider flex items-center gap-2">
                     <Calendar className="w-4 h-4" />
                     Date
                   </label>
-                  <p className="text-gray-900 font-medium mt-2">{formatDate(selectedContact.date)}</p>
+                  <p className="text-gray-900 font-medium mt-2">{formatDate(getContactField(selectedContact, 'date'))}</p>
                 </div>
 
                 {/* Service Interested In */}
@@ -472,7 +525,7 @@ export default function Contacts() {
                   </label>
                   <p className="text-gray-900 font-medium mt-2">
                     <span className="inline-block bg-blue-50 text-blue-700 px-3 py-1 rounded-full text-sm font-semibold">
-                      {selectedContact.serviceInterestedIn}
+                      {getContactField(selectedContact, 'service')}
                     </span>
                   </p>
                 </div>
@@ -481,7 +534,7 @@ export default function Contacts() {
                 <div className="md:col-span-2">
                   <label className="text-sm font-semibold text-gray-600 uppercase tracking-wider">Project Detail</label>
                   <div className="bg-gray-50 rounded-lg p-4 mt-2 border border-gray-200">
-                    <p className="text-gray-900 whitespace-pre-wrap">{selectedContact.projectDetail || 'No details provided'}</p>
+                    <p className="text-gray-900 whitespace-pre-wrap">{getContactField(selectedContact, 'projectDetail') || 'No details provided'}</p>
                   </div>
                 </div>
               </div>
@@ -546,7 +599,7 @@ export default function Contacts() {
                   </div>
                   <div>
                     <p className="text-xs text-gray-600 font-semibold uppercase">Subject</p>
-                    <p className="text-gray-900 font-medium mt-1">Re: {selectedContact.serviceInterestedIn}</p>
+                    <p className="text-gray-900 font-medium mt-1">Re: {getContactField(selectedContact, 'service')}</p>
                   </div>
                 </div>
               </div>
@@ -578,10 +631,10 @@ export default function Contacts() {
                     <strong>From:</strong> {selectedContact.fullName}
                   </p>
                   <p className="text-xs text-gray-500 mb-3">
-                    <strong>Date:</strong> {formatDate(selectedContact.date)}
+                    <strong>Date:</strong> {formatDate(getContactField(selectedContact, 'date'))}
                   </p>
                   <p className="text-gray-700 text-sm whitespace-pre-wrap">
-                    {selectedContact.projectDetail}
+                    {getContactField(selectedContact, 'projectDetail')}
                   </p>
                 </div>
               </div>

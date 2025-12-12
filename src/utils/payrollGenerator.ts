@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 interface PayrollEntry {
   _id: string;
@@ -8,9 +9,33 @@ interface PayrollEntry {
   hoursWorked: number;
   totalPay: number;
   dateAdded: string;
+  regularRate?: number;
+  overtimeRate?: number;
+  regularHours?: number;
+  overtimeHours?: number;
+  regularPay?: number;
+  overtimePay?: number;
+  contactNumber?: string;
+  email?: string;
+  address?: string;
+  daysWorked?: number;
 }
 
-const formatCurrency = (value: number) => `P${value.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+const COLORS = {
+  primary: { r: 31, g: 41, b: 55 },
+  accent: { r: 250, g: 84, b: 38 },
+  success: { r: 34, g: 197, b: 94 },
+  warning: { r: 234, g: 179, b: 8 },
+  lightGray: { r: 249, g: 250, b: 251 },
+  white: { r: 255, g: 255, b: 255 },
+  darkText: { r: 31, g: 41, b: 55 },
+  lightText: { r: 107, g: 114, b: 128 },
+  borderGray: { r: 229, g: 231, b: 235 }
+};
+
+const formatCurrency = (value: number) => {
+  return `P ${value.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+};
 
 const formatDate = (dateString: string) => {
   const date = new Date(dateString);
@@ -19,230 +44,234 @@ const formatDate = (dateString: string) => {
 
 export const generatePayrollPDF = (payrollEntries: PayrollEntry[], filename?: string) => {
   try {
-    const doc = new jsPDF('l', 'mm', 'letter'); // landscape mode
+    const doc = new jsPDF('p', 'mm', 'a4'); // portrait mode for better layout
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
     const margin = 10;
+    const contentWidth = pageWidth - margin * 2;
 
     // Calculate totals
     const totalPayroll = payrollEntries.reduce((sum, entry) => sum + entry.totalPay, 0);
-    const totalHoursWorked = payrollEntries.reduce((sum, entry) => sum + entry.hoursWorked, 0);
+    const totalRegularHours = payrollEntries.reduce((sum, entry) => sum + (entry.regularHours || 0), 0);
+    const totalOvertimeHours = payrollEntries.reduce((sum, entry) => sum + (entry.overtimeHours || 0), 0);
+    const totalRegularPay = payrollEntries.reduce((sum, entry) => sum + (entry.regularPay || 0), 0);
+    const totalOvertimePay = payrollEntries.reduce((sum, entry) => sum + (entry.overtimePay || 0), 0);
 
-    let yPosition = margin;
+    let yPosition = 0;
 
     // ========== HEADER SECTION ==========
-    doc.setFillColor(31, 41, 55);
-    doc.rect(0, 0, pageWidth, 28, 'F');
+    doc.setFillColor(COLORS.primary.r, COLORS.primary.g, COLORS.primary.b);
+    doc.rect(0, 0, pageWidth, 30, 'F');
 
-    // Company Name
-    doc.setTextColor(255, 255, 255);
+    doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
     doc.setFontSize(18);
     doc.setFont('Helvetica', 'bold');
-    doc.text('TRISTONE CONSTRUCTION SERVICES', margin + 2, 10);
+    doc.text('PAYROLL SUMMARY REPORT', margin, 12);
 
-    // Report Title
-    doc.setFontSize(14);
-    doc.text('Monthly Payroll Summary Report', margin + 2, 20);
+    doc.setFontSize(10);
+    doc.setFont('Helvetica', 'normal');
+    doc.text('TRISTONE CONSTRUCTION SERVICES', margin, 19);
+
+    doc.setFontSize(8);
+    doc.text('Professional Project Management & Payroll System', margin, 24);
 
     // Report Info (right side)
-    doc.setTextColor(200, 200, 200);
-    doc.setFontSize(8);
+    doc.setFontSize(8.5);
     doc.setFont('Helvetica', 'normal');
-    doc.text(`Generated: ${formatDate(new Date().toISOString())}`, pageWidth - margin - 60, 10);
-    doc.text(`Report Period: ${new Date().toLocaleDateString()}`, pageWidth - margin - 60, 16);
-    doc.text(`Total Employees: ${payrollEntries.length}`, pageWidth - margin - 60, 22);
+    const reportDate = formatDate(new Date().toISOString());
+    doc.text(`Generated: ${reportDate}`, pageWidth - margin - 70, 12);
+    doc.text(`Total Employees: ${payrollEntries.length}`, pageWidth - margin - 70, 18);
+    doc.text(`Report Period: ${new Date().toLocaleDateString()}`, pageWidth - margin - 70, 24);
 
-    yPosition = 32;
+    yPosition = 33;
 
-    // ========== SUMMARY BOXES SECTION ==========
-    doc.setTextColor(0, 0, 0);
+    // ========== SUMMARY METRICS SECTION ==========
+    doc.setFillColor(COLORS.accent.r, COLORS.accent.g, COLORS.accent.b);
+    doc.rect(margin, yPosition, contentWidth, 6, 'F');
+
+    doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
     doc.setFontSize(10);
     doc.setFont('Helvetica', 'bold');
-    doc.text('Summary', margin, yPosition);
+    doc.text('PAYROLL SUMMARY', margin + 2, yPosition + 4);
 
-    yPosition += 6;
+    yPosition += 8;
 
-    const boxWidth = (pageWidth - margin * 2 - 12) / 4;
-    const boxHeight = 10;
-    const summaryY = yPosition;
-
-    // Box 1: Employees
-    doc.setFillColor(219, 234, 254);
-    doc.setDrawColor(31, 56, 100);
-    doc.setLineWidth(0.4);
-    doc.rect(margin, summaryY, boxWidth, boxHeight, 'FD');
-    doc.setTextColor(31, 56, 100);
-    doc.setFont('Helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.text('Employees', margin + 2, summaryY + 3);
-    doc.setFontSize(10);
-    doc.text(payrollEntries.length.toString(), margin + 2, summaryY + 8);
-
-    // Box 2: Total Hours Worked
-    doc.setFillColor(220, 252, 231);
-    doc.setDrawColor(20, 83, 45);
-    doc.rect(margin + boxWidth + 3, summaryY, boxWidth, boxHeight, 'FD');
-    doc.setTextColor(20, 83, 45);
-    doc.setFont('Helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.text('Total Hours Worked', margin + boxWidth + 5, summaryY + 3);
-    doc.setFontSize(10);
-    doc.text(totalHoursWorked.toFixed(2), margin + boxWidth + 5, summaryY + 8);
-
-    // Box 3: Total Payroll
-    doc.setFillColor(254, 230, 217);
-    doc.setDrawColor(250, 84, 38);
-    doc.rect(margin + (boxWidth + 3) * 2, summaryY, boxWidth, boxHeight, 'FD');
-    doc.setTextColor(250, 84, 38);
-    doc.setFont('Helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.text('Total Payroll', margin + (boxWidth + 3) * 2 + 2, summaryY + 3);
-    doc.setFontSize(10);
-    doc.text(formatCurrency(totalPayroll), margin + (boxWidth + 3) * 2 + 2, summaryY + 8);
-
-    yPosition = summaryY + boxHeight + 10;
-
-    // ========== TABLE SECTION ==========
-    const tableMargin = margin;
-    const tableWidth = pageWidth - margin * 2;
-
-    // Column definitions
-    const columns = [
-      { header: 'Employee Name', width: 35, align: 'left' as const },
-      { header: 'Position', width: 28, align: 'left' as const },
-      { header: 'Rate/Hour', width: 22, align: 'right' as const },
-      { header: 'Hours Worked', width: 22, align: 'right' as const },
-      { header: 'Total Pay', width: 30, align: 'right' as const }
+    // Summary boxes with colors
+    const boxWidth = (contentWidth - 6) / 4;
+    const boxHeight = 11;
+    const boxColors = [
+      [219, 234, 254], // Blue
+      [220, 252, 231], // Green
+      [254, 240, 224], // Orange
+      [254, 230, 217]  // Light Orange
     ];
 
-    // Table Header
-    doc.setFillColor(31, 41, 55);
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('Helvetica', 'bold');
-    doc.setFontSize(8);
+    const boxes = [
+      { label: 'Total Employees', value: payrollEntries.length.toString() },
+      { label: 'Regular Hrs', value: totalRegularHours.toFixed(2) },
+      { label: 'Overtime Hrs', value: totalOvertimeHours.toFixed(2) },
+      { label: 'Total Payroll', value: formatCurrency(totalPayroll) }
+    ];
 
-    const headerHeight = 7;
-    doc.rect(tableMargin, yPosition, tableWidth, headerHeight, 'F');
+    boxes.forEach((box, idx) => {
+      const boxX = margin + idx * (boxWidth + 1.5);
+      doc.setFillColor(boxColors[idx][0], boxColors[idx][1], boxColors[idx][2]);
+      doc.setDrawColor(COLORS.borderGray.r, COLORS.borderGray.g, COLORS.borderGray.b);
+      doc.setLineWidth(0.3);
+      doc.rect(boxX, yPosition, boxWidth, boxHeight, 'FD');
 
-    let xPos = tableMargin;
-    columns.forEach(col => {
-      const isRight = col.align === 'right';
-      doc.text(col.header, isRight ? xPos + col.width - 1 : xPos + 1, yPosition + 5, { align: col.align });
-      xPos += col.width;
-    });
-
-    yPosition += headerHeight;
-
-    // Table Data
-    doc.setTextColor(0, 0, 0);
-    doc.setFont('Helvetica', 'normal');
-    doc.setFontSize(7.5);
-
-    const rowHeight = 6;
-
-    payrollEntries.forEach((entry, index) => {
-      // Check if we need a new page
-      if (yPosition + rowHeight > pageHeight - 15) {
-        // Add footer
-        doc.setTextColor(150, 150, 150);
-        doc.setFontSize(7);
-        doc.setFont('Helvetica', 'normal');
-        doc.text('Automatically generated by Tristone Construction Services', tableMargin, pageHeight - 5);
-
-        doc.addPage();
-        yPosition = margin;
-
-        // Redraw header
-        doc.setFillColor(31, 41, 55);
-        doc.setTextColor(255, 255, 255);
-        doc.setFont('Helvetica', 'bold');
-        doc.setFontSize(8);
-        doc.rect(tableMargin, yPosition, tableWidth, headerHeight, 'F');
-
-        xPos = tableMargin;
-        columns.forEach(col => {
-          const isRight = col.align === 'right';
-          doc.text(col.header, isRight ? xPos + col.width - 1 : xPos + 1, yPosition + 5, { align: col.align });
-          xPos += col.width;
-        });
-
-        yPosition += headerHeight;
-        doc.setTextColor(0, 0, 0);
-        doc.setFont('Helvetica', 'normal');
-        doc.setFontSize(7.5);
-      }
-
-      // Alternate row background
-      if (index % 2 === 0) {
-        doc.setFillColor(245, 245, 245);
-        doc.rect(tableMargin, yPosition, tableWidth, rowHeight, 'F');
-      }
-
-      // Row border
-      doc.setDrawColor(220, 220, 220);
-      doc.setLineWidth(0.2);
-      doc.rect(tableMargin, yPosition, tableWidth, rowHeight);
-
-      xPos = tableMargin;
-      const totalPay = entry.rate * entry.hoursWorked;
-
-      // Employee Name
-      doc.setTextColor(0, 0, 0);
+      doc.setTextColor(COLORS.darkText.r, COLORS.darkText.g, COLORS.darkText.b);
+      doc.setFontSize(8);
       doc.setFont('Helvetica', 'normal');
-      doc.text(entry.employeeName.substring(0, 20), xPos + 1, yPosition + 4.2);
-      xPos += columns[0].width;
+      doc.text(box.label, boxX + 2, yPosition + 3.5);
 
-      // Position
-      doc.text(entry.position.substring(0, 18), xPos + 1, yPosition + 4.2);
-      xPos += columns[1].width;
-
-      // Rate/Hour
-      doc.text(formatCurrency(entry.rate), xPos + columns[2].width - 1, yPosition + 4.2, { align: 'right' });
-      xPos += columns[2].width;
-
-      // Hours Worked
-      doc.text(entry.hoursWorked.toFixed(2), xPos + columns[3].width - 1, yPosition + 4.2, { align: 'right' });
-      xPos += columns[3].width;
-
-      // Total Pay
+      doc.setFontSize(10);
       doc.setFont('Helvetica', 'bold');
-      doc.setTextColor(250, 84, 38);
-      doc.text(formatCurrency(totalPay), xPos + columns[4].width - 1, yPosition + 4.2, { align: 'right' });
-
-      yPosition += rowHeight;
+      doc.text(box.value, boxX + 2, yPosition + 8.5);
     });
 
-    // Total Row
-    yPosition += 1;
-    doc.setFillColor(31, 41, 55);
-    doc.setTextColor(255, 255, 255);
+    yPosition += boxHeight + 4;
+
+    // ========== EMPLOYEE PAYROLL TABLE SECTION ==========
+    const tableData: string[][] = payrollEntries.map(entry => [
+      entry.employeeName,
+      entry.position,
+      formatCurrency(entry.regularRate || entry.rate),
+      formatCurrency(entry.overtimeRate || entry.rate * 1.25),
+      (entry.regularHours || 0).toFixed(2),
+      (entry.overtimeHours || 0).toFixed(2),
+      formatCurrency(entry.regularPay || 0),
+      formatCurrency(entry.overtimePay || 0),
+      formatCurrency(entry.totalPay)
+    ]);
+
+    try {
+      autoTable(doc, {
+        startY: yPosition,
+        head: [
+          [
+            'Employee Name',
+            'Position',
+            'Reg Rate',
+            'OT Rate',
+            'Reg Hrs',
+            'OT Hrs',
+            'Reg Pay',
+            'OT Pay',
+            'Total Pay'
+          ]
+        ],
+        body: tableData,
+        margin: margin,
+        styles: {
+          fontSize: 8,
+          cellPadding: 2.5,
+          textColor: [COLORS.darkText.r, COLORS.darkText.g, COLORS.darkText.b],
+          lineColor: [COLORS.borderGray.r, COLORS.borderGray.g, COLORS.borderGray.b],
+          lineWidth: 0.1,
+          minCellHeight: 6,
+          halign: 'center',
+          valign: 'middle'
+        },
+        headStyles: {
+          fillColor: [COLORS.primary.r, COLORS.primary.g, COLORS.primary.b],
+          textColor: [COLORS.white.r, COLORS.white.g, COLORS.white.b],
+          fontStyle: 'bold',
+          fontSize: 8,
+          cellPadding: 3,
+          halign: 'center'
+        },
+        alternateRowStyles: {
+          fillColor: [COLORS.lightGray.r, COLORS.lightGray.g, COLORS.lightGray.b]
+        },
+        columnStyles: {
+          0: { halign: 'left' },
+          1: { halign: 'left' },
+          2: { halign: 'right' },
+          3: { halign: 'right' },
+          4: { halign: 'right' },
+          5: { halign: 'right' },
+          6: { halign: 'right' },
+          7: { halign: 'right' },
+          8: { halign: 'right', fontStyle: 'bold', textColor: [COLORS.accent.r, COLORS.accent.g, COLORS.accent.b] }
+        },
+        didDrawPage: (data: any) => {
+          // Page breaks handled automatically
+        }
+      });
+    } catch (tableError) {
+      console.error('Error generating table:', tableError);
+    }
+
+    // Get position after table
+    yPosition = (doc as any).lastAutoTable?.finalY || yPosition + 80;
+    yPosition += 3;
+
+    // ========== TOTAL SUMMARY SECTION ==========
+    doc.setFillColor(COLORS.primary.r, COLORS.primary.g, COLORS.primary.b);
+    doc.rect(margin, yPosition, contentWidth, 6, 'F');
+
+    doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
+    doc.setFontSize(9);
     doc.setFont('Helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.rect(tableMargin, yPosition, tableWidth, 7, 'F');
+    doc.text('TOTAL SUMMARY', margin + 2, yPosition + 4);
 
-    xPos = tableMargin;
-    doc.text('TOTAL PAYROLL', xPos + 1, yPosition + 5);
+    yPosition += 7;
 
-    // Move to totals positions
-    xPos = tableMargin + columns[0].width + columns[1].width + columns[2].width + columns[3].width;
+    // Summary details in light gray box
+    doc.setFillColor(COLORS.lightGray.r, COLORS.lightGray.g, COLORS.lightGray.b);
+    doc.setDrawColor(COLORS.borderGray.r, COLORS.borderGray.g, COLORS.borderGray.b);
+    doc.setLineWidth(0.1);
+    doc.rect(margin, yPosition, contentWidth, 11, 'FD');
 
-    // Total Hours
-    doc.text(totalHoursWorked.toFixed(2), xPos + columns[4].width - 1, yPosition + 5, { align: 'right' });
-    xPos += columns[4].width;
-
-    // Grand Total
-    doc.setTextColor(250, 165, 38);
-    doc.text(formatCurrency(totalPayroll), xPos + columns[4].width - 1, yPosition + 5, { align: 'right' });
-
-    // Footer
-    doc.setTextColor(150, 150, 150);
-    doc.setFontSize(7);
+    doc.setTextColor(COLORS.darkText.r, COLORS.darkText.g, COLORS.darkText.b);
+    doc.setFontSize(8.5);
     doc.setFont('Helvetica', 'normal');
-    doc.text('Automatically generated by Tristone Construction Services', tableMargin, pageHeight - 5);
+
+    // Left column
+    doc.text('Total Regular Hours:', margin + 3, yPosition + 3.5);
+    doc.setFont('Helvetica', 'bold');
+    doc.text(totalRegularHours.toFixed(2), margin + 50, yPosition + 3.5);
+
+    // Right column
+    doc.setFont('Helvetica', 'normal');
+    doc.text('Total Overtime Hours:', margin + contentWidth / 2 + 3, yPosition + 3.5);
+    doc.setFont('Helvetica', 'bold');
+    doc.text(totalOvertimeHours.toFixed(2), margin + contentWidth / 2 + 50, yPosition + 3.5);
+
+    // Second row
+    doc.setFont('Helvetica', 'normal');
+    doc.text('Total Regular Pay:', margin + 3, yPosition + 7);
+    doc.setFont('Helvetica', 'bold');
+    doc.text(formatCurrency(totalRegularPay), margin + 50, yPosition + 7);
+
+    doc.setFont('Helvetica', 'normal');
+    doc.text('Total Overtime Pay:', margin + contentWidth / 2 + 3, yPosition + 7);
+    doc.setFont('Helvetica', 'bold');
+    doc.text(formatCurrency(totalOvertimePay), margin + contentWidth / 2 + 50, yPosition + 7);
+
+    yPosition += 13;
+
+    // ========== GRAND TOTAL SECTION ==========
+    doc.setFillColor(COLORS.accent.r, COLORS.accent.g, COLORS.accent.b);
+    doc.rect(margin, yPosition, contentWidth, 9, 'F');
+
+    doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
+    doc.setFontSize(12);
+    doc.setFont('Helvetica', 'bold');
+    doc.text('TOTAL PAYROLL:', margin + 3, yPosition + 6);
+    doc.text(formatCurrency(totalPayroll), pageWidth - margin - 3, yPosition + 6, { align: 'right' });
 
     // Save PDF
     const pdfFilename = filename || `payroll_${new Date().toISOString().split('T')[0]}.pdf`;
-    doc.save(pdfFilename);
+
+    try {
+      doc.save(pdfFilename);
+      console.log(`PDF saved successfully: ${pdfFilename}`);
+    } catch (saveError) {
+      console.error('Error saving PDF:', saveError);
+      throw new Error('Failed to save PDF file');
+    }
 
     return true;
   } catch (error) {

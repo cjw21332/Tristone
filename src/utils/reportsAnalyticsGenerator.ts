@@ -37,12 +37,26 @@ interface ReportExportData {
   };
 }
 
+// PROFESSIONAL COLOR SCHEME
+const COLORS = {
+  primary: { r: 31, g: 41, b: 55 },
+  accent: { r: 250, g: 84, b: 38 },
+  success: { r: 34, g: 197, b: 94 },
+  warning: { r: 234, g: 179, b: 8 },
+  danger: { r: 239, g: 68, b: 68 },
+  lightGray: { r: 249, g: 250, b: 251 },
+  white: { r: 255, g: 255, b: 255 },
+  darkText: { r: 31, g: 41, b: 55 },
+  lightText: { r: 107, g: 114, b: 128 },
+  borderGray: { r: 229, g: 231, b: 235 }
+};
+
 const formatCurrency = (value: number) => 
   `P${value.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
 const formatDate = (dateString: string) => {
   const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
 export const generateReportsAnalyticsPDF = (data: ReportExportData, filename?: string) => {
@@ -206,12 +220,12 @@ export const generateReportsAnalyticsPDF = (data: ReportExportData, filename?: s
     const tableMargin = margin;
     const tableWidth = contentWidth;
     const columns = [
-      { header: 'Report Name', width: 50, align: 'left' as const },
-      { header: 'Type', width: 32, align: 'left' as const },
-      { header: 'Project', width: 28, align: 'left' as const },
-      { header: 'Date', width: 18, align: 'left' as const },
-      { header: 'Expenses', width: 22, align: 'right' as const },
-      { header: 'Payroll', width: 20, align: 'right' as const },
+      { header: 'Report Name', width: 45, align: 'left' as const },
+      { header: 'Type', width: 30, align: 'left' as const },
+      { header: 'Project', width: 32, align: 'left' as const },
+      { header: 'Date', width: 22, align: 'center' as const },
+      { header: 'Expenses', width: 26, align: 'right' as const },
+      { header: 'Payroll', width: 26, align: 'right' as const },
     ];
 
     // Verify columns sum to tableWidth
@@ -227,27 +241,38 @@ export const generateReportsAnalyticsPDF = (data: ReportExportData, filename?: s
     doc.setFillColor(31, 41, 55);
     doc.setTextColor(255, 255, 255);
     doc.setFont('Helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(8);
 
-    const headerHeight = 6;
+    const headerHeight = 8;
+    const headerPadding = 1.5;
     doc.rect(tableMargin, yPosition, tableWidth, headerHeight, 'F');
 
+    // Draw header cell borders
+    doc.setDrawColor(200, 200, 200);
+    doc.setLineWidth(0.3);
     let tableXPos = tableMargin;
     adjustedColumns.forEach(col => {
+      doc.rect(tableXPos, yPosition, col.width, headerHeight);
       const isRight = col.align === 'right';
-      const textX = isRight ? tableXPos + col.width - 1 : tableXPos + 1;
-      doc.text(col.header, textX, yPosition + 4.5, { align: col.align });
+      const textX = isRight ? tableXPos + col.width - headerPadding : tableXPos + headerPadding;
+      doc.text(col.header, textX, yPosition + headerPadding + 2, { align: col.align, maxWidth: col.width - (headerPadding * 2) });
       tableXPos += col.width;
     });
+
+    // Draw bottom border line
+    doc.setDrawColor(180, 180, 180);
+    doc.setLineWidth(0.5);
+    doc.line(tableMargin, yPosition + headerHeight, tableMargin + tableWidth, yPosition + headerHeight);
 
     yPosition += headerHeight;
 
     // Table Data
     doc.setTextColor(0, 0, 0);
     doc.setFont('Helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(8);
 
-    const rowHeight = 5;
+    const rowHeight = 7.5;
+    const rowPadding = 1.5;
     let pageCount = 1;
 
     data.reports.forEach((report, index) => {
@@ -270,36 +295,48 @@ export const generateReportsAnalyticsPDF = (data: ReportExportData, filename?: s
         doc.setFillColor(31, 41, 55);
         doc.setTextColor(255, 255, 255);
         doc.setFont('Helvetica', 'bold');
-        doc.setFontSize(8.5);
+        doc.setFontSize(8);
         doc.rect(tableMargin, yPosition, tableWidth, headerHeight, 'F');
 
+        // Draw header cell borders
+        doc.setDrawColor(200, 200, 200);
+        doc.setLineWidth(0.3);
         let redrawnXPos = tableMargin;
         adjustedColumns.forEach(col => {
+          doc.rect(redrawnXPos, yPosition, col.width, headerHeight);
           const isRight = col.align === 'right';
-          const textX = isRight ? redrawnXPos + col.width - 1 : redrawnXPos + 1;
-          doc.text(col.header, textX, yPosition + 4.5, { align: col.align });
+          const textX = isRight ? redrawnXPos + col.width - headerPadding : redrawnXPos + headerPadding;
+          doc.text(col.header, textX, yPosition + headerPadding + 2, { align: col.align, maxWidth: col.width - (headerPadding * 2) });
           redrawnXPos += col.width;
         });
+
+        // Draw bottom border line
+        doc.setDrawColor(180, 180, 180);
+        doc.setLineWidth(0.5);
+        doc.line(tableMargin, yPosition + headerHeight, tableMargin + tableWidth, yPosition + headerHeight);
 
         yPosition += headerHeight;
         doc.setTextColor(0, 0, 0);
         doc.setFont('Helvetica', 'normal');
-        doc.setFontSize(7.5);
+        doc.setFontSize(8);
       }
 
       // Alternate row background
       if (index % 2 === 0) {
         doc.setFillColor(245, 245, 245);
-        doc.rect(tableMargin, yPosition, tableWidth, rowHeight, 'F');
+      } else {
+        doc.setFillColor(255, 255, 255);
       }
+      doc.rect(tableMargin, yPosition, tableWidth, rowHeight, 'F');
 
       // Row border
       doc.setDrawColor(220, 220, 220);
       doc.setLineWidth(0.2);
-      doc.rect(tableMargin, yPosition, tableWidth, rowHeight);
-
       let cellXPos = tableMargin;
-      const cellY = yPosition + 3.5;
+      adjustedColumns.forEach((col) => {
+        doc.rect(cellXPos, yPosition, col.width, rowHeight);
+        cellXPos += col.width;
+      });
 
       // Report Name
       doc.setTextColor(0, 0, 0);
@@ -308,11 +345,11 @@ export const generateReportsAnalyticsPDF = (data: ReportExportData, filename?: s
       const displayName = report.name.length > maxNameLength 
         ? report.name.substring(0, maxNameLength - 2) + '..' 
         : report.name;
-      doc.text(displayName, cellXPos + 1, cellY);
+      doc.text(displayName, cellXPos + rowPadding, yPosition + rowPadding + 2);
       cellXPos += adjustedColumns[0].width;
 
       // Type
-      doc.text(report.type.substring(0, 18), cellXPos + 1, cellY);
+      doc.text(report.type.substring(0, 18), cellXPos + rowPadding, yPosition + rowPadding + 2);
       cellXPos += adjustedColumns[1].width;
 
       // Project
@@ -320,36 +357,45 @@ export const generateReportsAnalyticsPDF = (data: ReportExportData, filename?: s
       const displayProject = report.project.length > maxProjectLength 
         ? report.project.substring(0, maxProjectLength - 2) + '..' 
         : report.project;
-      doc.text(displayProject, cellXPos + 1, cellY);
+      doc.text(displayProject, cellXPos + rowPadding, yPosition + rowPadding + 2);
       cellXPos += adjustedColumns[2].width;
 
       // Date
-      doc.text(report.dateCreated, cellXPos + adjustedColumns[3].width / 2, cellY, { align: 'center' });
+      doc.text(report.dateCreated, cellXPos + adjustedColumns[3].width / 2, yPosition + rowPadding + 2, { align: 'center' });
       cellXPos += adjustedColumns[3].width;
 
       // Expenses
       doc.setFont('Helvetica', 'bold');
       doc.setTextColor(0, 102, 204);
-      doc.text(formatCurrency(report.expenses), cellXPos + adjustedColumns[4].width - 1, cellY, { align: 'right' });
+      doc.text(formatCurrency(report.expenses), cellXPos + adjustedColumns[4].width - rowPadding, yPosition + rowPadding + 2, { align: 'right' });
 
       // Payroll
       cellXPos += adjustedColumns[4].width;
       doc.setTextColor(0, 153, 0);
-      doc.text(formatCurrency(report.payroll), cellXPos + adjustedColumns[5].width - 1, cellY, { align: 'right' });
+      doc.text(formatCurrency(report.payroll), cellXPos + adjustedColumns[5].width - rowPadding, yPosition + rowPadding + 2, { align: 'right' });
 
       yPosition += rowHeight;
     });
 
     // Totals Row
-    yPosition += 1;
+    yPosition += 2;
     doc.setFillColor(31, 41, 55);
     doc.setTextColor(255, 255, 255);
     doc.setFont('Helvetica', 'bold');
     doc.setFontSize(8);
-    doc.rect(tableMargin, yPosition, tableWidth, 6, 'F');
+    doc.rect(tableMargin, yPosition, tableWidth, 8, 'F');
 
+    // Draw totals row cell borders
+    doc.setDrawColor(200, 200, 200);
+    doc.setLineWidth(0.3);
     let totalXPos = tableMargin;
-    doc.text('TOTALS', totalXPos + 1, yPosition + 4.2);
+    adjustedColumns.forEach(col => {
+      doc.rect(totalXPos, yPosition, col.width, 8);
+      totalXPos += col.width;
+    });
+
+    totalXPos = tableMargin;
+    doc.text('TOTALS', totalXPos + headerPadding, yPosition + headerPadding + 2);
 
     const totalExpenses = data.reports.reduce((sum, r) => sum + r.expenses, 0);
     const totalPayroll = data.reports.reduce((sum, r) => sum + r.payroll, 0);
@@ -359,11 +405,11 @@ export const generateReportsAnalyticsPDF = (data: ReportExportData, filename?: s
     
     // Total Expenses
     doc.setTextColor(250, 165, 38);
-    doc.text(formatCurrency(totalExpenses), totalXPos + adjustedColumns[4].width - 1, yPosition + 4.2, { align: 'right' });
+    doc.text(formatCurrency(totalExpenses), totalXPos + adjustedColumns[4].width - headerPadding, yPosition + headerPadding + 2, { align: 'right' });
 
     // Total Payroll
     totalXPos += adjustedColumns[4].width;
-    doc.text(formatCurrency(totalPayroll), totalXPos + adjustedColumns[5].width - 1, yPosition + 4.2, { align: 'right' });
+    doc.text(formatCurrency(totalPayroll), totalXPos + adjustedColumns[5].width - headerPadding, yPosition + headerPadding + 2, { align: 'right' });
 
     // Footer
     doc.setTextColor(150, 150, 150);

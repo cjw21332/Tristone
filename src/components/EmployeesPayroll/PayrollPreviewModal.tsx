@@ -6,9 +6,12 @@ interface PayrollEntry {
   employeeName: string;
   position: string;
   rate: number;
-  daysWorked: number;
-  overtimeHours: number;
   overtimeRate: number;
+  daysWorked: number;
+  regularHours: number;
+  overtimeHours: number;
+  regularPay: number;
+  overtimePay: number;
   totalPay: number;
   dateAdded: string;
 }
@@ -42,6 +45,9 @@ export default function PayrollPreviewModal({
   const totalPayroll = payrollEntries.reduce((sum, entry) => sum + entry.totalPay, 0);
   const totalDaysWorked = payrollEntries.reduce((sum, entry) => sum + entry.daysWorked, 0);
   const totalOvertimeHours = payrollEntries.reduce((sum, entry) => sum + entry.overtimeHours, 0);
+  const totalRegularHours = payrollEntries.reduce((sum, entry) => sum + entry.regularHours, 0);
+  const totalRegularPay = payrollEntries.reduce((sum, entry) => sum + entry.regularPay, 0);
+  const totalOvertimePay = payrollEntries.reduce((sum, entry) => sum + entry.overtimePay, 0);
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -68,22 +74,42 @@ export default function PayrollPreviewModal({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">
           {/* Statistics */}
-          <div className="grid grid-cols-4 gap-4 mb-8">
+          <div className="grid grid-cols-5 gap-4 mb-8">
             <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-4 border border-blue-200">
               <p className="text-sm font-semibold text-blue-900 mb-1">Employees</p>
               <p className="text-2xl font-bold text-blue-600">{payrollEntries.length}</p>
             </div>
             <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200">
-              <p className="text-sm font-semibold text-green-900 mb-1">Total Days Worked</p>
+              <p className="text-sm font-semibold text-green-900 mb-1">Total Days</p>
               <p className="text-2xl font-bold text-green-600">{totalDaysWorked}</p>
             </div>
+            <div className="bg-gradient-to-br from-cyan-50 to-cyan-100 rounded-lg p-4 border border-cyan-200">
+              <p className="text-sm font-semibold text-cyan-900 mb-1">Regular Hours</p>
+              <p className="text-2xl font-bold text-cyan-600">{totalRegularHours.toFixed(2)}</p>
+            </div>
             <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border border-orange-200">
-              <p className="text-sm font-semibold text-orange-900 mb-1">Total OT Hours</p>
-              <p className="text-2xl font-bold text-orange-600">{totalOvertimeHours}</p>
+              <p className="text-sm font-semibold text-orange-900 mb-1">Overtime Hours</p>
+              <p className="text-2xl font-bold text-orange-600">{totalOvertimeHours.toFixed(2)}</p>
             </div>
             <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-4 border border-purple-200">
               <p className="text-sm font-semibold text-purple-900 mb-1">Total Payroll</p>
               <p className="text-2xl font-bold text-purple-600">{formatCurrency(totalPayroll)}</p>
+            </div>
+          </div>
+
+          {/* Pay Breakdown */}
+          <div className="grid grid-cols-3 gap-4 mb-8">
+            <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border-2 border-green-300">
+              <p className="text-sm font-semibold text-green-900 mb-1">Regular Pay</p>
+              <p className="text-2xl font-bold text-green-700">{formatCurrency(totalRegularPay)}</p>
+            </div>
+            <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border-2 border-orange-300">
+              <p className="text-sm font-semibold text-orange-900 mb-1">Overtime Pay</p>
+              <p className="text-2xl font-bold text-orange-700">{formatCurrency(totalOvertimePay)}</p>
+            </div>
+            <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-4 border-2 border-purple-300">
+              <p className="text-sm font-semibold text-purple-900 mb-1">Grand Total</p>
+              <p className="text-2xl font-bold text-purple-700">{formatCurrency(totalPayroll)}</p>
             </div>
           </div>
 
@@ -95,11 +121,13 @@ export default function PayrollPreviewModal({
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700">Employee Name</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700">Position</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700">Rate</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700">Days</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700">OT Hours</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700">Reg Rate</th>
                     <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700">OT Rate</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 bg-gradient-to-r from-orange-100 to-orange-50">Total Pay</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700">Reg Hrs</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700">OT Hrs</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold text-green-700 bg-green-50">Reg Pay</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold text-orange-700 bg-orange-50">OT Pay</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold text-purple-700 bg-purple-50">Total</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -108,17 +136,21 @@ export default function PayrollPreviewModal({
                       <td className="px-4 py-3 text-sm font-medium text-gray-900">{entry.employeeName}</td>
                       <td className="px-4 py-3 text-sm text-gray-600">{entry.position}</td>
                       <td className="px-4 py-3 text-sm text-right font-semibold text-gray-700">{formatCurrency(entry.rate)}</td>
-                      <td className="px-4 py-3 text-sm text-right font-semibold text-gray-700">{entry.daysWorked}</td>
-                      <td className="px-4 py-3 text-sm text-right font-semibold text-gray-700">{entry.overtimeHours}</td>
                       <td className="px-4 py-3 text-sm text-right font-semibold text-gray-700">{formatCurrency(entry.overtimeRate)}</td>
-                      <td className="px-4 py-3 text-sm text-right font-bold text-[#FA5426] bg-gradient-to-r from-orange-50 to-orange-100">{formatCurrency(entry.totalPay)}</td>
+                      <td className="px-4 py-3 text-sm text-right font-semibold text-gray-700">{entry.regularHours.toFixed(2)}</td>
+                      <td className="px-4 py-3 text-sm text-right font-semibold text-gray-700">{entry.overtimeHours.toFixed(2)}</td>
+                      <td className="px-4 py-3 text-sm text-right font-semibold text-green-700 bg-green-50">{formatCurrency(entry.regularPay)}</td>
+                      <td className="px-4 py-3 text-sm text-right font-semibold text-orange-700 bg-orange-50">{formatCurrency(entry.overtimePay)}</td>
+                      <td className="px-4 py-3 text-sm text-right font-bold text-purple-700 bg-purple-50">{formatCurrency(entry.totalPay)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot className="bg-gray-900 border-t border-gray-200">
                   <tr>
-                    <td colSpan={6} className="px-4 py-3 text-right text-sm font-bold text-white">TOTAL PAYROLL:</td>
-                    <td className="px-4 py-3 text-right text-sm font-bold text-[#FA5426]">{formatCurrency(totalPayroll)}</td>
+                    <td colSpan={6} className="px-4 py-3 text-right text-sm font-bold text-white">TOTALS:</td>
+                    <td className="px-4 py-3 text-right text-sm font-bold text-green-300">{formatCurrency(totalRegularPay)}</td>
+                    <td className="px-4 py-3 text-right text-sm font-bold text-orange-300">{formatCurrency(totalOvertimePay)}</td>
+                    <td className="px-4 py-3 text-right text-sm font-bold text-purple-300">{formatCurrency(totalPayroll)}</td>
                   </tr>
                 </tfoot>
               </table>

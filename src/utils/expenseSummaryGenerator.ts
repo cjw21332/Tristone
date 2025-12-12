@@ -58,19 +58,19 @@ export const generateExpenseSummaryPDF = (data: ExpenseSummaryData, filename?: s
     doc.setFontSize(10);
     doc.setFont('Helvetica', 'bold');
     doc.text('Report Information:', margin, yPosition);
-    yPosition += 5;
+    yPosition += 6;
 
     doc.setTextColor(60, 60, 60);
     doc.setFontSize(9);
     doc.setFont('Helvetica', 'normal');
     doc.text(`• Report Generated: ${formatDate(data.generatedDate)}`, margin + 2, yPosition);
-    yPosition += 4;
+    yPosition += 5;
     doc.text(`• Total Categories: ${data.expenses.length}`, margin + 2, yPosition);
-    yPosition += 4;
+    yPosition += 5;
     doc.text(`• Total Amount: ${formatCurrency(data.subtotal)}`, margin + 2, yPosition);
-    yPosition += 4;
+    yPosition += 5;
     doc.text(`• Document Type: Expense Summary Report`, margin + 2, yPosition);
-    yPosition += 8;
+    yPosition += 10;
 
     // ========== SUMMARY STATISTICS BOX ==========
     const boxWidth = contentWidth;
@@ -88,7 +88,7 @@ export const generateExpenseSummaryPDF = (data: ExpenseSummaryData, filename?: s
     doc.setFont('Helvetica', 'bold');
     doc.text(formatCurrency(data.subtotal), pageWidth - margin - 5, yPosition + 5, { align: 'right' });
 
-    yPosition += boxHeight + 8;
+    yPosition += boxHeight + 12;
 
     // ========== EXPENSE BREAKDOWN TABLE ==========
     doc.setTextColor(31, 41, 55);
@@ -101,23 +101,36 @@ export const generateExpenseSummaryPDF = (data: ExpenseSummaryData, filename?: s
     const tableMargin = margin;
     const tableWidth = contentWidth;
     const colWidths = {
-      category: tableWidth * 0.6,
-      amount: tableWidth * 0.4
+      category: tableWidth * 0.65,
+      amount: tableWidth * 0.35
     };
 
-    const headerHeight = 7;
-    const rowHeight = 6;
+    const headerHeight = 8;
+    const rowHeight = 7.5;
+    const headerPadding = 2;
+    const rowPadding = 1.5;
 
     // Header background
     doc.setFillColor(31, 41, 55);
     doc.rect(tableMargin, yPosition, tableWidth, headerHeight, 'F');
 
+    // Header borders
+    doc.setDrawColor(200, 200, 200);
+    doc.setLineWidth(0.3);
+    doc.rect(tableMargin, yPosition, colWidths.category, headerHeight);
+    doc.rect(tableMargin + colWidths.category, yPosition, colWidths.amount, headerHeight);
+
     // Header text
     doc.setTextColor(255, 255, 255);
     doc.setFont('Helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.text('Category', tableMargin + 2, yPosition + 4.5);
-    doc.text('Amount', tableMargin + colWidths.category + 2, yPosition + 4.5);
+    doc.setFontSize(8);
+    doc.text('Category', tableMargin + headerPadding, yPosition + headerPadding + 2);
+    doc.text('Amount', tableMargin + colWidths.category + headerPadding, yPosition + headerPadding + 2);
+
+    // Draw bottom border line
+    doc.setDrawColor(180, 180, 180);
+    doc.setLineWidth(0.5);
+    doc.line(tableMargin, yPosition + headerHeight, tableMargin + tableWidth, yPosition + headerHeight);
 
     yPosition += headerHeight;
 
@@ -127,13 +140,16 @@ export const generateExpenseSummaryPDF = (data: ExpenseSummaryData, filename?: s
       // Alternating row background
       if (alternateRow) {
         doc.setFillColor(245, 245, 245);
-        doc.rect(tableMargin, yPosition, tableWidth, rowHeight, 'F');
+      } else {
+        doc.setFillColor(255, 255, 255);
       }
+      doc.rect(tableMargin, yPosition, tableWidth, rowHeight, 'F');
 
-      // Row border
-      doc.setDrawColor(200, 200, 200);
-      doc.setLineWidth(0.3);
-      doc.rect(tableMargin, yPosition, tableWidth, rowHeight);
+      // Row cell borders
+      doc.setDrawColor(220, 220, 220);
+      doc.setLineWidth(0.2);
+      doc.rect(tableMargin, yPosition, colWidths.category, rowHeight);
+      doc.rect(tableMargin + colWidths.category, yPosition, colWidths.amount, rowHeight);
 
       // Text
       doc.setTextColor(60, 60, 60);
@@ -141,15 +157,15 @@ export const generateExpenseSummaryPDF = (data: ExpenseSummaryData, filename?: s
       doc.setFontSize(8);
 
       // Category name
-      const categoryText = expense.category.length > 40 
-        ? expense.category.substring(0, 37) + '...' 
+      const categoryText = expense.category.length > 50 
+        ? expense.category.substring(0, 47) + '...' 
         : expense.category;
-      doc.text(categoryText, tableMargin + 2, yPosition + 4);
+      doc.text(categoryText, tableMargin + rowPadding, yPosition + rowPadding + 2);
 
       // Amount
       doc.setFont('Helvetica', 'bold');
       doc.setTextColor(250, 84, 38);
-      doc.text(formatCurrency(expense.totalCost), tableMargin + colWidths.category + 2, yPosition + 4);
+      doc.text(formatCurrency(expense.totalCost), tableMargin + colWidths.category + rowPadding, yPosition + rowPadding + 2);
 
       yPosition += rowHeight;
       alternateRow = !alternateRow;
@@ -163,26 +179,43 @@ export const generateExpenseSummaryPDF = (data: ExpenseSummaryData, filename?: s
         doc.setFillColor(31, 41, 55);
         doc.rect(tableMargin, yPosition, tableWidth, headerHeight, 'F');
 
+        // Header borders
+        doc.setDrawColor(200, 200, 200);
+        doc.setLineWidth(0.3);
+        doc.rect(tableMargin, yPosition, colWidths.category, headerHeight);
+        doc.rect(tableMargin + colWidths.category, yPosition, colWidths.amount, headerHeight);
+
         doc.setTextColor(255, 255, 255);
         doc.setFont('Helvetica', 'bold');
-        doc.setFontSize(9);
-        doc.text('Category', tableMargin + 2, yPosition + 4.5);
-        doc.text('Amount', tableMargin + colWidths.category + 2, yPosition + 4.5);
+        doc.setFontSize(8);
+        doc.text('Category', tableMargin + headerPadding, yPosition + headerPadding + 2);
+        doc.text('Amount', tableMargin + colWidths.category + headerPadding, yPosition + headerPadding + 2);
+
+        // Draw bottom border line
+        doc.setDrawColor(180, 180, 180);
+        doc.setLineWidth(0.5);
+        doc.line(tableMargin, yPosition + headerHeight, tableMargin + tableWidth, yPosition + headerHeight);
 
         yPosition += headerHeight;
       }
     });
 
     // Total row
-    const totalRowY = yPosition + 2;
+    const totalRowY = yPosition + 3;
     doc.setFillColor(31, 41, 55);
-    doc.rect(tableMargin, totalRowY, tableWidth, 7, 'F');
+    doc.rect(tableMargin, totalRowY, tableWidth, 8, 'F');
+
+    // Total row borders
+    doc.setDrawColor(200, 200, 200);
+    doc.setLineWidth(0.3);
+    doc.rect(tableMargin, totalRowY, colWidths.category, 8);
+    doc.rect(tableMargin + colWidths.category, totalRowY, colWidths.amount, 8);
 
     doc.setTextColor(255, 255, 255);
     doc.setFont('Helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.text('TOTAL', tableMargin + 2, totalRowY + 4.5);
-    doc.text(formatCurrency(data.subtotal), tableMargin + colWidths.category + 2, totalRowY + 4.5);
+    doc.setFontSize(8);
+    doc.text('TOTAL', tableMargin + headerPadding, totalRowY + headerPadding + 2);
+    doc.text(formatCurrency(data.subtotal), tableMargin + colWidths.category + headerPadding, totalRowY + headerPadding + 2);
 
     // Footer
     const footerY = pageHeight - 10;

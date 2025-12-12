@@ -2,15 +2,34 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import SuccessModal from '../components/SuccessModal';
+import ErrorModal from '../components/ErrorModal';
 
 function SecurityQuestion() {
   const navigate = useNavigate();
   const [answer, setAnswer] = useState('');
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [errorModal, setErrorModal] = useState({ isOpen: false, message: '', title: 'Error' });
+
+  const SECURITY_ANSWER = 'Franco';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setShowSuccessModal(true);
+    
+    // Validate the security answer (case-insensitive)
+    if (answer.trim().toLowerCase() === SECURITY_ANSWER.toLowerCase()) {
+      setShowSuccessModal(true);
+    } else {
+      setErrorModal({
+        isOpen: true,
+        title: 'Incorrect Answer',
+        message: 'The answer you provided is incorrect. Please try again.'
+      });
+      setAnswer('');
+    }
+  };
+
+  const handleErrorClose = () => {
+    setErrorModal({ isOpen: false, message: '', title: 'Error' });
   };
 
   const handleSuccessClose = () => {
@@ -71,7 +90,7 @@ function SecurityQuestion() {
                   htmlFor="answer"
                   className="block text-sm font-bold text-[#1E1E1E]"
                 >
-                  Who was your first project coordinator?
+                  What is your oldest sibling's middle name?
                 </label>
                 <motion.input
                   id="answer"
@@ -123,6 +142,13 @@ function SecurityQuestion() {
         isOpen={showSuccessModal}
         onClose={handleSuccessClose}
         message="Security question answered correctly!"
+      />
+
+      <ErrorModal
+        isOpen={errorModal.isOpen}
+        onClose={handleErrorClose}
+        title={errorModal.title}
+        message={errorModal.message}
       />
     </div>
   );

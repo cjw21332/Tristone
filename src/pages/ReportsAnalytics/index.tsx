@@ -5,6 +5,7 @@ import Sidebar from '../../components/Layout/Sidebar';
 import SuccessModal from '../../components/SuccessModal';
 import ErrorModal from '../../components/ErrorModal';
 import { generateReportsAnalyticsPDF } from '../../utils/reportsAnalyticsGenerator';
+import { generateComprehensiveProjectPDF, ReportType } from '../../utils/comprehensiveProjectPDF';
 import { API_BASE_URL } from '../../utils/apiConfig';
 
 interface Report {
@@ -91,8 +92,7 @@ export default function ReportsAnalytics() {
         const timeEntriesResponse = await fetch(`${API_BASE_URL}/api/time-entries`);
         const projectCostsResponse = await fetch(`${API_BASE_URL}/api/project-costs`);
 
-        if (payrollResponse.ok && employeesResponse.ok && timeEntriesResponse.ok && projectCostsResponse.ok) {
-          const payrollData = await payrollResponse.json();
+        if (employeesResponse.ok && timeEntriesResponse.ok && projectCostsResponse.ok) {
           const employeesData = await employeesResponse.json();
           const timeEntriesData = await timeEntriesResponse.json();
           const projectCostsData = await projectCostsResponse.json();
@@ -100,7 +100,6 @@ export default function ReportsAnalytics() {
           // Filter data by selected project (if not "All Projects")
           let filteredTimeEntries = timeEntriesData;
           let filteredProjectCosts = projectCostsData.items || [];
-          let filteredPayroll = payrollData;
 
           if (selectedProject !== 'All Projects') {
             // Filter time entries by project
@@ -108,16 +107,55 @@ export default function ReportsAnalytics() {
 
             // Filter project costs by project
             filteredProjectCosts = (projectCostsData.items || []).filter((item: any) => item.project_name === selectedProject);
-
-            // Filter payroll to only include employees who worked on this project
-            const projectEmployees = new Set(
-              filteredTimeEntries.map((entry: any) => entry.employeeName)
-            );
-            filteredPayroll = payrollData.filter((entry: any) => projectEmployees.has(entry.employeeName));
           }
 
-          // Calculate total payroll from filtered payroll entries
-          const totalPayroll = filteredPayroll.reduce((sum: number, entry: any) => sum + (entry.totalPay || 0), 0);
+          // Calculate total payroll from time entries and employee rates
+          // Group time entries by day and employee to calculate regular vs overtime
+          const entriesByEmployeeDay = new Map<string, any[]>();
+          filteredTimeEntries.forEach((entry: any) => {
+            const key = `${entry.employeeName}_${new Date(entry.timeIn).toDateString()}`;
+            if (!entriesByEmployeeDay.has(key)) {
+              entriesByEmployeeDay.set(key, []);
+            }
+            entriesByEmployeeDay.get(key)!.push(entry);
+          });
+
+          // Calculate payroll with regular and overtime
+          let totalPayroll = 0;
+          const employeePayroll = new Map<string, { regular: number; overtime: number }>();
+
+          entriesByEmployeeDay.forEach((dayEntries, key) => {
+            const employeeName = key.split('_')[0];
+            const employee = employeesData.find((e: any) => e.name === employeeName);
+            
+            if (employee) {
+              const regularRate = employee.rate || 0;
+              const overtimeRate = employee.overtimeRate || regularRate * 1.5;
+              
+              const dayTotal = dayEntries.reduce((sum: number, entry: any) => sum + (entry.hoursWorked || 0), 0);
+              
+              let regularPay = 0;
+              let overtimePay = 0;
+              
+              if (dayTotal <= 8) {
+                regularPay = dayTotal * regularRate;
+              } else {
+                regularPay = 8 * regularRate;
+                overtimePay = (dayTotal - 8) * overtimeRate;
+              }
+              
+              const dayPay = regularPay + overtimePay;
+              totalPayroll += dayPay;
+              
+              // Track employee payroll
+              if (!employeePayroll.has(employeeName)) {
+                employeePayroll.set(employeeName, { regular: 0, overtime: 0 });
+              }
+              const current = employeePayroll.get(employeeName)!;
+              current.regular += regularPay;
+              current.overtime += overtimePay;
+            }
+          });
           
           // Calculate total expenses from filtered project costs
           const totalExpenses = filteredProjectCosts.reduce((sum: number, entry: any) => sum + (entry.total || 0), 0);
@@ -144,7 +182,7 @@ export default function ReportsAnalytics() {
             totalExpenses: totalExpenses,
             totalPayroll: totalPayroll,
             totalEmployees: selectedProject === 'All Projects' ? employeesData.length : new Set(filteredTimeEntries.map((e: any) => e.employeeName)).size,
-            payrollEntries: filteredPayroll.length,
+            payrollEntries: employeePayroll.size,
             timeEntries: filteredTimeEntries.length,
             approvedExpenses: approvedExpenses,
             totalHoursWorked: filteredTimeEntries.reduce((sum: number, entry: any) => sum + (entry.hoursWorked || 0), 0)
@@ -175,14 +213,14 @@ export default function ReportsAnalytics() {
           let reportsData = await response.json();
           let reports = reportsData.reports || [];
 
-          // Fetch actual expenses and payroll data to enhance reports
+          // Fetch actual expenses and time entry data to calculate payroll dynamically
           const projectCostsResponse = await fetch(`${API_BASE_URL}/api/project-costs`);
-          const payrollResponse = await fetch(`${API_BASE_URL}/api/payroll`);
+          const employeesResponse = await fetch(`${API_BASE_URL}/api/employees`);
           const timeEntriesResponse = await fetch(`${API_BASE_URL}/api/time-entries`);
           
-          if (projectCostsResponse.ok && payrollResponse.ok && timeEntriesResponse.ok) {
+          if (projectCostsResponse.ok && employeesResponse.ok && timeEntriesResponse.ok) {
             const projectCostsData = await projectCostsResponse.json();
-            const payrollData = await payrollResponse.json();
+            const employeesData = await employeesResponse.json();
             const timeEntriesData = await timeEntriesResponse.json();
 
             // Map actual data to reports - ONLY for their specific project
@@ -193,27 +231,51 @@ export default function ReportsAnalytics() {
               // Get the report's project name
               const reportProject = report.project;
 
-              // Filter expenses by the report's SPECIFIC project (not the selected filter)
+              // Filter expenses by the report's SPECIFIC project
               if (projectCostsData.success && Array.isArray(projectCostsData.items)) {
                 projectExpenses = projectCostsData.items
                   .filter((item: any) => item.project_name === reportProject)
                   .reduce((sum: number, item: any) => sum + (item.total || 0), 0);
               }
 
-              // For payroll, we need to filter by employees who worked on this project
-              // Get unique employee names from time entries for this project
-              if (Array.isArray(timeEntriesData) && Array.isArray(payrollData)) {
-                const projectEmployees = new Set(
-                  timeEntriesData
-                    .filter((entry: any) => entry.project === reportProject)
-                    .map((entry: any) => entry.employeeName)
-                );
+              // Calculate payroll for this specific project from time entries
+              // Get time entries only for this project
+              const projectTimeEntries = timeEntriesData.filter((entry: any) => entry.project === reportProject);
+              
+              // Group by employee and day
+              const entriesByEmployeeDay = new Map<string, any[]>();
+              projectTimeEntries.forEach((entry: any) => {
+                const key = `${entry.employeeName}_${new Date(entry.timeIn).toDateString()}`;
+                if (!entriesByEmployeeDay.has(key)) {
+                  entriesByEmployeeDay.set(key, []);
+                }
+                entriesByEmployeeDay.get(key)!.push(entry);
+              });
 
-                // Sum payroll only for employees who worked on this project
-                projectPayroll = payrollData
-                  .filter((entry: any) => projectEmployees.has(entry.employeeName))
-                  .reduce((sum: number, entry: any) => sum + (entry.totalPay || 0), 0);
-              }
+              // Calculate payroll with regular and overtime for this project
+              entriesByEmployeeDay.forEach((dayEntries, key) => {
+                const employeeName = key.split('_')[0];
+                const employee = employeesData.find((e: any) => e.name === employeeName);
+                
+                if (employee) {
+                  const regularRate = employee.rate || 0;
+                  const overtimeRate = employee.overtimeRate || regularRate * 1.5;
+                  
+                  const dayTotal = dayEntries.reduce((sum: number, entry: any) => sum + (entry.hoursWorked || 0), 0);
+                  
+                  let regularPay = 0;
+                  let overtimePay = 0;
+                  
+                  if (dayTotal <= 8) {
+                    regularPay = dayTotal * regularRate;
+                  } else {
+                    regularPay = 8 * regularRate;
+                    overtimePay = (dayTotal - 8) * overtimeRate;
+                  }
+                  
+                  projectPayroll += (regularPay + overtimePay);
+                }
+              });
 
               return {
                 ...report,
@@ -241,98 +303,109 @@ export default function ReportsAnalytics() {
 
   const handleDownload = async (report: Report) => {
     try {
-      if (!dashboardStats) {
-        setErrorMessage('Dashboard statistics not available');
-        setShowErrorModal(true);
-        return;
-      }
-
       setLoading(true);
 
-      // Fetch fresh project-specific data for the report
-      const projectCostsResponse = await fetch(`${API_BASE_URL}/api/project-costs`);
-      const payrollResponse = await fetch(`${API_BASE_URL}/api/payroll`);
-      const timeEntriesResponse = await fetch(`${API_BASE_URL}/api/time-entries`);
+      // Determine report type based on current filters
+      let reportType: ReportType = 'Comprehensive';
+      if (reportType === 'Portfolio') reportType = 'Portfolio';
+      else if (reportType === 'Costs Only') reportType = 'Costs';
+      else if (reportType === 'Inventory Only') reportType = 'Inventory';
+      else if (reportType === 'Payroll Only') reportType = 'Payroll';
 
-      if (!projectCostsResponse.ok || !payrollResponse.ok || !timeEntriesResponse.ok) {
+      // Fetch all necessary project-specific data
+      const [projectsRes, costsRes, employeesRes, timeEntriesRes, inventoryRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/projects`),
+        fetch(`${API_BASE_URL}/api/project-costs`),
+        fetch(`${API_BASE_URL}/api/employees`),
+        fetch(`${API_BASE_URL}/api/time-entries`),
+        fetch(`${API_BASE_URL}/api/inventory`)
+      ]);
+
+      if (!projectsRes.ok || !costsRes.ok || !employeesRes.ok || !timeEntriesRes.ok || !inventoryRes.ok) {
         throw new Error('Failed to fetch report data');
       }
 
-      const projectCostsData = await projectCostsResponse.json();
-      const payrollData = await payrollResponse.json();
-      const timeEntriesData = await timeEntriesResponse.json();
+      const projectsData = await projectsRes.json();
+      const costsData = await costsRes.json();
+      const employeesData = await employeesRes.json();
+      const timeEntriesData = await timeEntriesRes.json();
+      const inventoryData = await inventoryRes.json();
 
-      // Calculate expenses and payroll for THIS SPECIFIC PROJECT ONLY
-      let projectExpenses = 0;
-      let projectPayroll = 0;
-      const reportProject = report.project;
-
-      // Filter expenses by the report's SPECIFIC project
-      if (projectCostsData.success && Array.isArray(projectCostsData.items)) {
-        projectExpenses = projectCostsData.items
-          .filter((item: any) => item.project_name === reportProject)
-          .reduce((sum: number, item: any) => sum + (item.total || 0), 0);
+      // Find the project for this report
+      const project = projectsData.find((p: any) => p.projectName === report.project);
+      if (!project) {
+        throw new Error(`Project "${report.project}" not found`);
       }
 
-      // Filter payroll by employees who worked on this specific project
-      if (Array.isArray(timeEntriesData) && Array.isArray(payrollData)) {
-        const projectEmployees = new Set(
-          timeEntriesData
-            .filter((entry: any) => entry.project === reportProject)
-            .map((entry: any) => entry.employeeName)
-        );
+      // Filter costs for this specific project
+      const projectCosts = (costsData.items || []).filter((item: any) => item.project_name === report.project);
 
-        projectPayroll = payrollData
-          .filter((entry: any) => projectEmployees.has(entry.employeeName))
-          .reduce((sum: number, entry: any) => sum + (entry.totalPay || 0), 0);
-      }
+      // Filter time entries for this specific project
+      const projectTimeEntries = (timeEntriesData || []).filter((entry: any) => entry.project === report.project);
 
-      // Create enriched report with correct project-specific data
-      const enrichedReport = {
-        ...report,
-        expenses: projectExpenses,
-        payroll: projectPayroll
-      };
+      // Filter inventory for this specific project
+      const projectInventory = (inventoryData.items || []).filter((item: any) => item.project_name === report.project);
 
-      const exportData = {
-        reports: [enrichedReport],
-        dashboardStats: dashboardStats,
-        filters: {
-          project: report.project,
-          reportType: reportType,
-          dateRange: dateRange
+      // Calculate payroll from time entries with employee rates
+      const payrollEntries: any[] = [];
+      const employeePayrollMap = new Map<string, any>();
+
+      projectTimeEntries.forEach((timeEntry: any) => {
+        const employee = employeesData.find((e: any) => e.name === timeEntry.employeeName);
+        if (employee) {
+          const key = `${timeEntry.employeeName}_${new Date(timeEntry.timeIn).toDateString()}`;
+          if (!employeePayrollMap.has(key)) {
+            employeePayrollMap.set(key, {
+              employeeName: timeEntry.employeeName,
+              dateAdded: timeEntry.dateAdded || timeEntry.timeIn,
+              rate: employee.rate || 0,
+              hoursWorked: timeEntry.hoursWorked || 0,
+              totalPay: (timeEntry.hoursWorked || 0) * (employee.rate || 0),
+              project: report.project,
+              position: employee.position || 'N/A'
+            });
+          }
+        }
+      });
+
+      employeePayrollMap.forEach(entry => payrollEntries.push(entry));
+
+      // Calculate totals
+      const totalExpenses = projectCosts.reduce((sum: number, cost: any) => sum + (cost.total || 0), 0);
+      const totalPayroll = payrollEntries.reduce((sum: number, entry: any) => sum + (entry.totalPay || 0), 0);
+      const totalInventoryValue = projectInventory.reduce((sum: number, item: any) => sum + (item.total_amount || 0), 0);
+      const totalHours = projectTimeEntries.reduce((sum: number, entry: any) => sum + (entry.hoursWorked || 0), 0);
+      const uniqueEmployees = new Set(projectTimeEntries.map((e: any) => e.employeeName)).size;
+
+      // Prepare comprehensive report data
+      const reportData = {
+        project,
+        costs: projectCosts,
+        payroll: payrollEntries,
+        inventory: projectInventory,
+        timeEntries: projectTimeEntries,
+        reportType: reportType as ReportType,
+        totalStats: {
+          totalExpenses,
+          totalPayroll,
+          totalInventoryValue,
+          totalHours,
+          employeeCount: uniqueEmployees
         }
       };
 
-      const filename = `${report.name.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`;
-      generateReportsAnalyticsPDF(exportData, filename);
+      const filename = `${report.project.replace(/\s+/g, '_')}_${reportType}_${new Date().toISOString().split('T')[0]}.pdf`;
+      generateComprehensiveProjectPDF(reportData, filename);
 
-      setSuccessMessage(`Downloaded: ${report.name}`);
+      setSuccessMessage(`Downloaded: ${report.name} (${reportType})`);
       setShowSuccessModal(true);
     } catch (error) {
       console.error('Error downloading report:', error);
-      setErrorMessage('Failed to download report. Please try again.');
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to download report. Please try again.');
       setShowErrorModal(true);
     } finally {
       setLoading(false);
     }
-  };
-
-  const generateReportDocument = (report: Report): string => {
-    let content = `${report.name}\n${'='.repeat(80)}\n\n`;
-    content += `Type: ${report.type}\n`;
-    content += `Project: ${report.project}\n`;
-    content += `Date Created: ${report.dateCreated}\n`;
-    content += `Expenses: P${report.expenses.toLocaleString('en-PH', { minimumFractionDigits: 2 })}\n`;
-    content += `Payroll: P${report.payroll.toLocaleString('en-PH', { minimumFractionDigits: 2 })}\n\n`;
-
-    if (report.details) {
-      content += `${'='.repeat(80)}\nDETAILS:\n${'='.repeat(80)}\n\n`;
-      content += JSON.stringify(report.details, null, 2);
-    }
-
-    content += `\n\nGenerated: ${new Date().toLocaleString()}`;
-    return content;
   };
 
   const handleExportPDF = () => {

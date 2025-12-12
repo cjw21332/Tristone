@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, MoreVertical, Edit2, Trash2, ArrowLeft, Folder, FileText, Image as ImageIcon, Upload, X } from 'lucide-react';
+import { Plus, MoreVertical, Edit2, Trash2, ArrowLeft, Folder, FileText, Image as ImageIcon, Upload, X, ChevronDown } from 'lucide-react';
 import Sidebar from '../../components/Layout/Sidebar';
 import AddEntryModal from '../../components/PortfolioManagement/ProjectProgress/AddEntryModal';
 import RenameModal from '../../components/PortfolioManagement/ProjectProgress/RenameModal';
@@ -66,6 +66,7 @@ export default function ProjectProgress() {
   const [reportError, setReportError] = useState<string | null>(null);
 
   const [isStatusEditModalOpen, setIsStatusEditModalOpen] = useState(false);
+  const [currentProjectStatus, setCurrentProjectStatus] = useState<string>(project?.status || 'Ongoing');
   const [selectedStatus, setSelectedStatus] = useState<string>(project?.status || 'Ongoing');
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
@@ -198,6 +199,14 @@ export default function ProjectProgress() {
     navigate('/portfolio-management');
     return null;
   }
+
+  // Initialize current project status when project changes
+  useEffect(() => {
+    if (project?.status) {
+      setCurrentProjectStatus(project.status);
+      setSelectedStatus(project.status);
+    }
+  }, [project?.status, project?.id]);
 
   const handleAddEntry = () => {
     setIsAddModalOpen(true);
@@ -376,7 +385,8 @@ export default function ProjectProgress() {
       const data = await response.json();
       
       if (data.success) {
-        // Update the project status
+        // Update the project status in state
+        setCurrentProjectStatus(selectedStatus);
         project.status = selectedStatus;
         setIsStatusEditModalOpen(false);
         alert('Project status updated successfully!');
@@ -815,21 +825,21 @@ export default function ProjectProgress() {
             >
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-2">Status</label>
-                <p className="text-base font-bold text-gray-900">{project.status}</p>
+                <p className="text-base font-bold text-gray-900">{currentProjectStatus}</p>
               </div>
-              <motion.button
+              <button
                 type="button"
-                onClick={() => {
-                  setSelectedStatus(project.status);
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSelectedStatus(currentProjectStatus);
                   setIsStatusEditModalOpen(true);
                 }}
-                className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md flex items-center gap-2 px-3 py-2 font-bold text-xs shadow-sm transition-all duration-200 cursor-pointer"
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-md flex items-center gap-2 px-3 py-2 font-bold text-xs shadow-sm transition-all duration-200 cursor-pointer active:scale-95 hover:scale-105"
               >
                 <Edit2 className="w-4 h-4" strokeWidth={2.5} />
                 Edit
-              </motion.button>
+              </button>
             </motion.div>
           </div>
 
@@ -1237,22 +1247,25 @@ export default function ProjectProgress() {
               </motion.div>
             </div>
 
+      <AnimatePresence>
+        {isStatusEditModalOpen && (
+          <>
             {/* Status Edit Modal */}
             <motion.div
+              key="status-modal-backdrop"
               initial={{ opacity: 0 }}
-              animate={{ opacity: isStatusEditModalOpen ? 1 : 0 }}
+              animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className={`fixed inset-0 bg-black/50 flex items-center justify-center z-50 ${
-                isStatusEditModalOpen ? 'pointer-events-auto' : 'pointer-events-none'
-              }`}
+              transition={{ duration: 0.15 }}
+              className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]"
               onClick={() => !isUpdatingStatus && setIsStatusEditModalOpen(false)}
             >
               <motion.div
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: isStatusEditModalOpen ? 1 : 0.9, opacity: isStatusEditModalOpen ? 1 : 0 }}
-                exit={{ scale: 0.9, opacity: 0 }}
-                transition={{ duration: 0.2 }}
+                key="status-modal-content"
+                initial={{ scale: 0.85, opacity: 0, y: 20 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.85, opacity: 0, y: 20 }}
+                transition={{ duration: 0.2, type: "spring", stiffness: 300, damping: 30 }}
                 className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4"
                 onClick={(e) => e.stopPropagation()}
               >
@@ -1271,41 +1284,43 @@ export default function ProjectProgress() {
                   <label className="block text-sm font-medium text-gray-900 mb-3">
                     Select New Status
                   </label>
-                  <select
-                    value={selectedStatus}
-                    onChange={(e) => setSelectedStatus(e.target.value)}
-                    disabled={isUpdatingStatus}
-                    className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-lg focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm appearance-none bg-white pr-10 disabled:bg-gray-100 disabled:cursor-not-allowed"
-                  >
-                    <option value="Ongoing">Ongoing</option>
-                    <option value="Completed">Completed</option>
-                    <option value="On Hold">On Hold</option>
-                  </select>
+                  <div className="relative">
+                    <select
+                      value={selectedStatus}
+                      onChange={(e) => setSelectedStatus(e.target.value)}
+                      disabled={isUpdatingStatus}
+                      className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-lg focus:border-[#FA5426] focus:ring-1 focus:ring-[#FA5426] outline-none transition-all duration-200 text-sm appearance-none bg-white pr-10 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    >
+                      <option value="Ongoing">Ongoing</option>
+                      <option value="Completed">Completed</option>
+                      <option value="On Hold">On Hold</option>
+                    </select>
+                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" strokeWidth={2} />
+                  </div>
 
                   <div className="flex items-center justify-end gap-3 mt-6">
-                    <motion.button
+                    <button
                       onClick={() => setIsStatusEditModalOpen(false)}
                       disabled={isUpdatingStatus}
                       className="px-6 py-2.5 bg-white hover:bg-gray-50 text-gray-700 font-medium rounded-lg border border-gray-300 transition-all duration-200 text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
                     >
                       Cancel
-                    </motion.button>
+                    </button>
 
-                    <motion.button
+                    <button
                       onClick={handleUpdateStatus}
-                      disabled={isUpdatingStatus || selectedStatus === project.status}
+                      disabled={isUpdatingStatus || selectedStatus === currentProjectStatus}
                       className="px-6 py-2.5 bg-[#FA5426] hover:bg-[#E94A1F] text-white font-bold rounded-lg shadow-md transition-all duration-200 text-sm disabled:bg-gray-400 disabled:cursor-not-allowed"
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
                     >
                       {isUpdatingStatus ? 'Updating...' : 'Update Status'}
-                    </motion.button>
+                    </button>
                   </div>
                 </div>
               </motion.div>
             </motion.div>
+          </>
+        )}
+      </AnimatePresence>
           </>
         )}
       </AnimatePresence>

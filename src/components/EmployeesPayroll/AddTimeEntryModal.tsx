@@ -1,12 +1,18 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader, X } from 'lucide-react';
+import { Loader, X, ChevronDown } from 'lucide-react';
+import { API_BASE_URL } from '../../utils/apiConfig';
 
 interface Employee {
   _id: string;
   name: string;
   position: string;
   rate: number;
+}
+
+interface Project {
+  _id: string;
+  projectName: string;
 }
 
 interface TimeEntryModalProps {
@@ -34,6 +40,9 @@ export default function AddTimeEntryModal({
 }: TimeEntryModalProps) {
   const [loading, setLoading] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
   
   const [formData, setFormData] = useState<TimeEntryData>({
     employeeId: '',
@@ -46,6 +55,29 @@ export default function AddTimeEntryModal({
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Fetch projects on modal open
+  useEffect(() => {
+    if (isOpen) {
+      const fetchProjects = async () => {
+        try {
+          setProjectsLoading(true);
+          const response = await fetch(`${API_BASE_URL}/api/projects`);
+          if (response.ok) {
+            const data = await response.json();
+            if (Array.isArray(data)) {
+              setProjects(data);
+            }
+          }
+        } catch (error) {
+          console.error('Error fetching projects:', error);
+        } finally {
+          setProjectsLoading(false);
+        }
+      };
+      fetchProjects();
+    }
+  }, [isOpen]);
 
   // Reset form when modal closes
   useEffect(() => {
@@ -124,7 +156,16 @@ export default function AddTimeEntryModal({
 
     try {
       setLoading(true);
-      await onSubmit(formData);
+      
+      // Convert time strings (HH:MM) to ISO datetime strings with the selected date
+      const timeInDateTime = `${formData.date}T${formData.timeIn}:00`;
+      const timeOutDateTime = `${formData.date}T${formData.timeOut}:00`;
+      
+      await onSubmit({
+        ...formData,
+        timeIn: timeInDateTime,
+        timeOut: timeOutDateTime
+      });
       
       // Reset form after successful submission
       setFormData({
@@ -182,7 +223,7 @@ export default function AddTimeEntryModal({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
               transition={{ duration: 0.3, ease: "easeOut" }}
-              className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+              className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
@@ -212,7 +253,7 @@ export default function AddTimeEntryModal({
                 </motion.div>
               )}
 
-              <form onSubmit={handleSubmit} className="p-8 space-y-6">
+              <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-8 space-y-6">
                 {/* Employee Selection */}
                 <div>
                   <label className="block text-sm font-semibold text-gray-900 mb-3">
@@ -332,22 +373,93 @@ export default function AddTimeEntryModal({
                 <div className="bg-purple-50 border border-purple-200 rounded-lg p-5 space-y-4">
                   <h3 className="font-semibold text-gray-900 text-sm">Project Assignment</h3>
                   
-                  <div>
+                  <div className="relative">
                     <label className="block text-xs font-semibold text-gray-900 mb-2">
                       Project (Optional)
                     </label>
-                    <input
-                      type="text"
-                      value={formData.project}
-                      onChange={(e) => handleInputChange('project', e.target.value)}
-                      placeholder="Enter project name or 'All Projects'"
-                      className="w-full px-4 py-3 rounded-lg border-2 border-purple-300 focus:border-[#FA5426] focus:ring-2 focus:ring-[#FA5426]/20 outline-none transition-all"
-                    />
+                    
+                    <motion.button
+                      type="button"
+                      onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
+                      className="w-full px-4 py-3 rounded-lg border-2 border-purple-300 focus:border-[#FA5426] focus:ring-2 focus:ring-[#FA5426]/20 outline-none transition-all bg-white text-left flex items-center justify-between"
+                    >
+                      <span className={formData.project ? 'text-gray-900' : 'text-gray-400'}>
+                        {formData.project || 'Select a project...'}
+                      </span>
+                      <motion.div
+                        animate={{ rotate: isProjectDropdownOpen ? 180 : 0 }}
+                        transition={{ duration: 0.2 }}
+                      >
+                        <ChevronDown className="w-5 h-5 text-gray-600" />
+                      </motion.div>
+                    </motion.button>
+
+                    <AnimatePresence>
+                      {isProjectDropdownOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, y: -10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -10 }}
+                          transition={{ duration: 0.2 }}
+                          className="absolute top-full left-0 right-0 mt-1 bg-white border-2 border-purple-300 rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto"
+                        >
+                          {projectsLoading ? (
+                            <div className="p-4 text-center text-gray-600 flex items-center justify-center gap-2">
+                              <Loader className="w-4 h-4 animate-spin" />
+                              <span>Loading projects...</span>
+                            </div>
+                          ) : projects.length === 0 ? (
+                            <div className="p-4 text-center text-gray-500">
+                              <p>No projects available</p>
+                            </div>
+                          ) : (
+                            <>
+                              {/* All Projects Option */}
+                              <motion.button
+                                type="button"
+                                onClick={() => {
+                                  handleInputChange('project', 'All Projects');
+                                  setIsProjectDropdownOpen(false);
+                                }}
+                                whileHover={{ backgroundColor: '#f3f4f6' }}
+                                className={`w-full px-4 py-3 text-left hover:bg-gray-100 transition-colors border-b border-purple-100 ${
+                                  formData.project === 'All Projects'
+                                    ? 'bg-purple-100 text-[#FA5426] font-semibold'
+                                    : 'text-gray-900'
+                                }`}
+                              >
+                                All Projects
+                              </motion.button>
+
+                              {/* Individual Projects */}
+                              {projects.map((project) => (
+                                <motion.button
+                                  key={project._id}
+                                  type="button"
+                                  onClick={() => {
+                                    handleInputChange('project', project.projectName);
+                                    setIsProjectDropdownOpen(false);
+                                  }}
+                                  whileHover={{ backgroundColor: '#f3f4f6' }}
+                                  className={`w-full px-4 py-3 text-left hover:bg-gray-100 transition-colors border-b border-purple-100 last:border-b-0 ${
+                                    formData.project === project.projectName
+                                      ? 'bg-purple-100 text-[#FA5426] font-semibold'
+                                      : 'text-gray-900'
+                                  }`}
+                                >
+                                  {project.projectName}
+                                </motion.button>
+                              ))}
+                            </>
+                          )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex items-center justify-center gap-4 pt-6 border-t border-gray-200">
+                <div className="flex items-center justify-center gap-4 pt-6 border-t border-gray-200 sticky bottom-0 bg-white">
                   <motion.button
                     type="button"
                     onClick={handleCancel}

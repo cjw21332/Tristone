@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite",
     "dev:electron": "npm-run-all -p dev electron-wait email-server",
+    "dev:electron:render": "npm-run-all -p dev electron-wait email-server",
     "electron-dev": "npm-run-all -p dev electron-wait email-server",
     "electron-wait": "node wait-for-dev.cjs && electron .",
     "email-server": "node src/emailServer.js",

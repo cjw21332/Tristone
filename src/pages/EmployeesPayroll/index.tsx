@@ -14,6 +14,7 @@ interface Employee {
   name: string;
   position: string;
   rate: number;
+  overtimeRate?: number;
   dateAdded: string;
 }
 
@@ -22,12 +23,15 @@ interface PayrollEntry {
   employeeName: string;
   position: string;
   rate: number;
+  overtimeRate: number;
   hoursWorked: number;
+  regularHours: number;
+  overtimeHours: number;
+  regularPay: number;
+  overtimePay: number;
   totalPay: number;
   dateAdded: string;
   daysWorked?: number;
-  overtimeHours?: number;
-  overtimeRate?: number;
 }
 
 interface TimeEntry {
@@ -60,16 +64,48 @@ const API_BASE = `${API_BASE_URL}/api`;
 // Helper function to format time from ISO string to HH:MM AM/PM
 const formatTimeDisplay = (timeString: string): string => {
   try {
+    if (!timeString) return '--:-- --';
+    
+    // Parse the ISO datetime string
     const date = new Date(timeString);
+    
+    // Check if date is valid
+    if (isNaN(date.getTime())) {
+      console.error('Invalid date string:', timeString);
+      return '--:-- --';
+    }
+    
     const hours = date.getHours();
     const minutes = date.getMinutes();
     const ampm = hours >= 12 ? 'PM' : 'AM';
     const displayHours = hours % 12 || 12;
     const displayMinutes = minutes.toString().padStart(2, '0');
+    
     return `${displayHours}:${displayMinutes} ${ampm}`;
   } catch (error) {
-    console.error('Error formatting time:', error);
-    return timeString;
+    console.error('Error formatting time:', error, timeString);
+    return '--:-- --';
+  }
+};
+
+// Helper function to format date from ISO string or stored date field
+const formatDateDisplay = (dateString: string): string => {
+  try {
+    if (!dateString) return 'N/A';
+    
+    // Parse the date string (could be YYYY-MM-DD or ISO datetime)
+    const date = new Date(dateString);
+    
+    // Check if date is valid
+    if (isNaN(date.getTime())) {
+      console.error('Invalid date string:', dateString);
+      return 'N/A';
+    }
+    
+    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  } catch (error) {
+    console.error('Error formatting date:', error, dateString);
+    return 'N/A';
   }
 };
 
@@ -100,9 +136,10 @@ export default function EmployeesPayroll() {
     employeeName: '',
     position: '',
     rate: '',
+    overtimeRate: '',
     daysWorked: '',
-    overtimeHours: '',
-    overtimeRate: ''
+    regularHours: '',
+    overtimeHours: ''
   });
 
   // Notification states
@@ -143,26 +180,54 @@ export default function EmployeesPayroll() {
       const payrollView: PayrollEntry[] = employeesList.map(emp => {
         // Find time entries for this employee and sum hours
         const empTimeEntries = timeData.filter((t: TimeEntry) => t.employeeName === emp.name);
-        const totalHours = empTimeEntries.reduce((sum: number, entry: TimeEntry) => sum + (entry.hoursWorked || 0), 0);
+        
+        // Group entries by day to calculate daily regular and overtime hours
+        const entriesByDay = new Map<string, TimeEntry[]>();
+        empTimeEntries.forEach(entry => {
+          const dayKey = new Date(entry.timeIn).toDateString();
+          if (!entriesByDay.has(dayKey)) {
+            entriesByDay.set(dayKey, []);
+          }
+          entriesByDay.get(dayKey)!.push(entry);
+        });
+        
+        // Calculate regular and overtime hours (8 hours per day is regular, anything beyond is OT)
+        let regularHours = 0;
+        let overtimeHours = 0;
+        
+        entriesByDay.forEach((dayEntries) => {
+          const dayTotal = dayEntries.reduce((sum, entry) => sum + (entry.hoursWorked || 0), 0);
+          if (dayTotal <= 8) {
+            regularHours += dayTotal;
+          } else {
+            regularHours += 8;
+            overtimeHours += (dayTotal - 8);
+          }
+        });
+        
+        const totalHours = regularHours + overtimeHours;
+        const overtimeRate = emp.overtimeRate || (emp.rate * 1.5);
+        const regularPay = regularHours * emp.rate;
+        const overtimePay = overtimeHours * overtimeRate;
+        const totalPay = regularPay + overtimePay;
         
         // Calculate days worked (unique dates with time entries)
-        const uniqueDays = new Set(empTimeEntries.map(e => new Date(e.timeIn).toDateString()));
-        const daysWorked = uniqueDays.size;
-        
-        // Calculate total pay based on hourly rate
-        const totalPay = emp.rate * totalHours;
+        const daysWorked = entriesByDay.size;
         
         return {
           _id: emp._id,
           employeeName: emp.name,
           position: emp.position,
           rate: emp.rate,
+          overtimeRate: overtimeRate,
           hoursWorked: totalHours,
+          regularHours: regularHours,
+          overtimeHours: overtimeHours,
+          regularPay: regularPay,
+          overtimePay: overtimePay,
           totalPay: totalPay,
           dateAdded: emp.dateAdded,
-          daysWorked: daysWorked,
-          overtimeHours: 0,
-          overtimeRate: 0
+          daysWorked: daysWorked
         };
       });
 
@@ -331,9 +396,10 @@ export default function EmployeesPayroll() {
         employeeName: '',
         position: '',
         rate: '',
+        overtimeRate: '',
         daysWorked: '',
-        overtimeHours: '',
-        overtimeRate: ''
+        regularHours: '',
+        overtimeHours: ''
       });
 
       await fetchPayroll();
@@ -382,6 +448,7 @@ export default function EmployeesPayroll() {
           employeeId: timeData.employeeId,
           employeeName: timeData.employeeName,
           position: timeData.position,
+          date: timeData.date,
           project: timeData.project || 'All Projects',
           timeIn: timeData.timeIn,
           timeOut: timeData.timeOut
@@ -469,9 +536,10 @@ export default function EmployeesPayroll() {
       employeeName: employee.name,
       position: employee.position,
       rate: employee.rate.toString(),
+      overtimeRate: (employee.overtimeRate || employee.rate * 1.5).toString(),
       daysWorked: '',
-      overtimeHours: '',
-      overtimeRate: ''
+      regularHours: '',
+      overtimeHours: ''
     });
   };
 
@@ -617,62 +685,41 @@ export default function EmployeesPayroll() {
         return;
       }
 
-      // Dynamic import jsPDF
-      const { jsPDF } = await import('jspdf');
-      const doc = new jsPDF();
-      
-      // Title
-      doc.setFontSize(16);
-      doc.text('PAYROLL REPORT', 20, 20);
-      doc.setFontSize(10);
-      doc.text(`Generated: ${new Date().toLocaleDateString()}`, 20, 28);
-      
-      // Table headers
-      const headers = ['Employee Name', 'Position', 'Rate/Hour', 'Hours Worked', 'Total Pay'];
-      const rows: string[][] = [];
-      let totalPayroll = 0;
+      // Transform payroll data to match the PDF generator interface
+      const transformedData = dataToExport.map(entry => ({
+        _id: entry._id,
+        employeeName: entry.employeeName,
+        position: entry.position,
+        rate: entry.rate,
+        hoursWorked: entry.regularHours + entry.overtimeHours,
+        totalPay: entry.totalPay,
+        dateAdded: entry.dateAdded,
+        regularRate: entry.rate,
+        overtimeRate: entry.overtimeRate || entry.rate * 1.25,
+        regularHours: entry.regularHours,
+        overtimeHours: entry.overtimeHours,
+        regularPay: entry.regularPay,
+        overtimePay: entry.overtimePay,
+        daysWorked: entry.daysWorked || 0
+      }));
 
-      dataToExport.forEach(entry => {
-        totalPayroll += entry.totalPay;
-        rows.push([
-          entry.employeeName,
-          entry.position,
-          `P${entry.rate.toFixed(2)}`,
-          entry.hoursWorked.toFixed(2),
-          formatCurrency(entry.totalPay)
-        ]);
-      });
-
-      // Add table (using basic formatting since jspdf-autotable might not be available)
-      let yPosition = 40;
+      // Generate PDF and check return value
+      const pdfGenerationSuccess = generatePayrollPDF(
+        transformedData, 
+        `payroll_${new Date().toISOString().split('T')[0]}.pdf`
+      );
       
-      // Headers
-      doc.setFont(undefined, 'bold');
-      doc.text(headers.join('    '), 20, yPosition);
-      yPosition += 10;
+      if (!pdfGenerationSuccess) {
+        throw new Error('Failed to generate PDF - file may not have been saved properly');
+      }
       
-      // Data rows
-      doc.setFont(undefined, 'normal');
-      rows.forEach(row => {
-        doc.text(row.join('    '), 20, yPosition);
-        yPosition += 8;
-        if (yPosition > 280) {
-          doc.addPage();
-          yPosition = 20;
-        }
-      });
-
-      // Total
-      yPosition += 5;
-      doc.setFont(undefined, 'bold');
-      doc.text(`Total Payroll: ${formatCurrency(totalPayroll)}`, 20, yPosition);
-
-      // Download
-      doc.save(`payroll_${new Date().toISOString().split('T')[0]}.pdf`);
-      
-      setSuccessMessage('Payroll report exported successfully!');
-      setShowSuccessModal(true);
+      // Small delay to ensure download completes
+      setTimeout(() => {
+        setSuccessMessage('Payroll report exported successfully!');
+        setShowSuccessModal(true);
+      }, 500);
     } catch (error) {
+      console.error('PDF Export Error:', error);
       setErrorMessage('Error exporting PDF: ' + (error instanceof Error ? error.message : 'Unknown error'));
       setShowErrorModal(true);
     }
@@ -740,6 +787,10 @@ export default function EmployeesPayroll() {
   const totalEmployees = employees.length;
   const totalPayroll = payrollEntries.reduce((sum, entry) => sum + entry.totalPay, 0);
   const totalHoursWorked = payrollEntries.reduce((sum, entry) => sum + entry.hoursWorked, 0);
+  const totalRegularHours = payrollEntries.reduce((sum, entry) => sum + entry.regularHours, 0);
+  const totalOvertimeHours = payrollEntries.reduce((sum, entry) => sum + entry.overtimeHours, 0);
+  const totalRegularPay = payrollEntries.reduce((sum, entry) => sum + entry.regularPay, 0);
+  const totalOvertimePay = payrollEntries.reduce((sum, entry) => sum + entry.overtimePay, 0);
 
   const formatCurrency = (value: number) => `P${value.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
@@ -985,8 +1036,10 @@ export default function EmployeesPayroll() {
                         </tr>
                       ) : (
                         filteredTimeEntries.map((entry) => {
-                          const entryDate = new Date(entry.timeIn);
-                          const dateStr = entryDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+                          // Use the stored date field if available, otherwise extract from timeIn
+                          const dateStr = entry.dateAdded 
+                            ? formatDateDisplay(entry.dateAdded) 
+                            : (entry.timeIn ? formatDateDisplay(entry.timeIn) : 'N/A');
                           
                           return (
                             <motion.tr
@@ -1065,11 +1118,7 @@ export default function EmployeesPayroll() {
                               <div>
                                 <label className="block text-sm font-medium text-gray-600 mb-1">Date</label>
                                 <p className="text-gray-900">
-                                  {new Date(selectedTimeEntry.timeIn).toLocaleDateString('en-US', {
-                                    year: 'numeric',
-                                    month: 'short',
-                                    day: 'numeric'
-                                  })}
+                                  {formatDateDisplay(selectedTimeEntry.timeIn)}
                                 </p>
                               </div>
 
@@ -1188,7 +1237,7 @@ export default function EmployeesPayroll() {
               <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
                 <div className="overflow-x-auto">
                   <table className="w-full">
-                    <thead className="bg-gray-50 border-b border-gray-200">
+                    <thead className="bg-gradient-to-r from-gray-50 to-gray-100 border-b border-gray-200">
                       <tr>
                         <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">
                           <input
@@ -1206,9 +1255,13 @@ export default function EmployeesPayroll() {
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Employee Name</th>
                         <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Position</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Rate/Hour</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Hours Worked</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600">Total Pay</th>
+                        <th className="px-6 py-3 text-right text-xs font-semibold text-gray-600">Reg Rate</th>
+                        <th className="px-6 py-3 text-right text-xs font-semibold text-gray-600">OT Rate</th>
+                        <th className="px-6 py-3 text-right text-xs font-semibold text-gray-600">Reg Hrs</th>
+                        <th className="px-6 py-3 text-right text-xs font-semibold text-gray-600">OT Hrs</th>
+                        <th className="px-6 py-3 text-right text-xs font-semibold text-green-700 bg-green-50">Reg Pay</th>
+                        <th className="px-6 py-3 text-right text-xs font-semibold text-orange-700 bg-orange-50">OT Pay</th>
+                        <th className="px-6 py-3 text-right text-xs font-semibold text-purple-700 bg-purple-50">Total Pay</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1242,9 +1295,13 @@ export default function EmployeesPayroll() {
                             </td>
                             <td className="px-6 py-4 text-sm text-gray-900 font-medium">{entry.employeeName}</td>
                             <td className="px-6 py-4 text-sm text-gray-600">{entry.position}</td>
-                            <td className="px-6 py-4 text-sm text-gray-900 font-semibold">{formatCurrency(entry.rate)}</td>
-                            <td className="px-6 py-4 text-sm text-blue-600 font-medium">{entry.hoursWorked.toFixed(2)} hrs</td>
-                            <td className="px-6 py-4 text-sm font-bold text-[#FA5426]">{formatCurrency(entry.totalPay)}</td>
+                            <td className="px-6 py-4 text-sm text-right font-semibold text-gray-700">{formatCurrency(entry.rate)}</td>
+                            <td className="px-6 py-4 text-sm text-right font-semibold text-gray-700">{formatCurrency(entry.overtimeRate)}</td>
+                            <td className="px-6 py-4 text-sm text-right font-semibold text-gray-700">{entry.regularHours.toFixed(2)}</td>
+                            <td className="px-6 py-4 text-sm text-right font-semibold text-gray-700">{entry.overtimeHours.toFixed(2)}</td>
+                            <td className="px-6 py-4 text-sm text-right font-semibold text-green-700 bg-green-50">{formatCurrency(entry.regularPay)}</td>
+                            <td className="px-6 py-4 text-sm text-right font-semibold text-orange-700 bg-orange-50">{formatCurrency(entry.overtimePay)}</td>
+                            <td className="px-6 py-4 text-sm font-bold text-purple-700 bg-purple-50">{formatCurrency(entry.totalPay)}</td>
                           </tr>
                         ))
                       )}
@@ -1254,10 +1311,30 @@ export default function EmployeesPayroll() {
 
                 {/* Payroll Summary */}
                 {payrollEntries.length > 0 && (
-                  <div className="bg-gray-50 border-t border-gray-200 px-6 py-4 flex justify-end">
-                    <div className="text-right">
-                      <p className="text-sm text-gray-600 mb-2">TOTAL:</p>
-                      <p className="text-2xl font-bold text-[#FA5426]">{formatCurrency(totalPayroll)}</p>
+                  <div className="bg-gradient-to-r from-gray-50 to-gray-100 border-t border-gray-200 px-6 py-6">
+                    <div className="grid grid-cols-4 gap-4">
+                      <div className="bg-white rounded-lg p-4 border border-cyan-200">
+                        <p className="text-xs font-semibold text-cyan-900 mb-1">Total Regular Hours</p>
+                        <p className="text-2xl font-bold text-cyan-600">{totalRegularHours.toFixed(2)}</p>
+                      </div>
+                      <div className="bg-white rounded-lg p-4 border border-orange-200">
+                        <p className="text-xs font-semibold text-orange-900 mb-1">Total Overtime Hours</p>
+                        <p className="text-2xl font-bold text-orange-600">{totalOvertimeHours.toFixed(2)}</p>
+                      </div>
+                      <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border-2 border-green-300">
+                        <p className="text-xs font-semibold text-green-900 mb-1">Total Regular Pay</p>
+                        <p className="text-2xl font-bold text-green-700">{formatCurrency(totalRegularPay)}</p>
+                      </div>
+                      <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border-2 border-orange-300">
+                        <p className="text-xs font-semibold text-orange-900 mb-1">Total Overtime Pay</p>
+                        <p className="text-2xl font-bold text-orange-700">{formatCurrency(totalOvertimePay)}</p>
+                      </div>
+                    </div>
+                    <div className="mt-4 pt-4 border-t border-gray-300 flex justify-end">
+                      <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-4 border-2 border-purple-300 min-w-xs">
+                        <p className="text-sm font-semibold text-purple-900 mb-1">GRAND TOTAL PAYROLL:</p>
+                        <p className="text-3xl font-bold text-purple-700">{formatCurrency(totalPayroll)}</p>
+                      </div>
                     </div>
                   </div>
                 )}

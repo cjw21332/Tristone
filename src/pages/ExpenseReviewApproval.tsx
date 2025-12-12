@@ -157,6 +157,10 @@ export default function ExpenseReviewApproval() {
     return costEntry.total;
   };
 
+  const formatCurrency = (amount: number): string => {
+    return `₱${amount.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+  };
+
   const expenseData = {
     project_name: expenseFormData.projectName,
     projectName: expenseFormData.projectName,
@@ -593,7 +597,7 @@ export default function ExpenseReviewApproval() {
                   <div className="bg-blue-50 px-4 py-3 rounded mt-4">
                     <div className="flex justify-between items-center">
                       <span className="font-bold text-gray-900 text-sm">Total Amount:</span>
-                      <span className="font-bold text-gray-900 text-lg">{expenseData.totalAmount}</span>
+                      <span className="font-bold text-gray-900 text-lg">{formatCurrency(expenseData.totalAmount)}</span>
                     </div>
                   </div>
                 </div>

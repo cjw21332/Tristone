@@ -97,6 +97,7 @@ export default function ComprehensiveReports() {
   const [payroll, setPayroll] = useState<PayrollEntry[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
   const [reportStats, setReportStats] = useState<ReportStats | null>(null);
   const [availableProjects, setAvailableProjects] = useState<string[]>(['All Projects']);
 
@@ -129,11 +130,13 @@ export default function ComprehensiveReports() {
           setCosts(costsData.items || []);
         }
 
-        // Fetch payroll
-        const payrollRes = await fetch(`${API_BASE_URL}/api/payroll`);
-        if (payrollRes.ok) {
-          const payrollData = await payrollRes.json();
-          setPayroll(payrollData);
+        // Don't fetch payroll from /api/payroll - we'll calculate from employees and time entries
+        
+        // Fetch employees for payroll calculation
+        const employeesRes = await fetch(`${API_BASE_URL}/api/employees`);
+        if (employeesRes.ok) {
+          const employeesData = await employeesRes.json();
+          setEmployees(employeesData);
         }
 
         // Fetch inventory
@@ -166,17 +169,58 @@ export default function ComprehensiveReports() {
     const filteredCosts = selectedProject !== 'All Projects'
       ? costs.filter(c => c.project_name === selectedProject)
       : costs;
-    const filteredPayroll = selectedProject !== 'All Projects'
-      ? payroll.filter(p => p.project === selectedProject)
-      : payroll;
+    
+    // Filter time entries by project
+    const filteredTimeEntries = selectedProject !== 'All Projects'
+      ? timeEntries.filter(t => t.project === selectedProject)
+      : timeEntries;
+    
     const filteredProjects = selectedProject !== 'All Projects'
       ? projects.filter(p => p.projectName === selectedProject)
       : projects;
 
+    // Calculate total payroll from time entries and employee rates
+    const entriesByEmployeeDay = new Map<string, any[]>();
+    filteredTimeEntries.forEach((entry: any) => {
+      const key = `${entry.employeeName}_${new Date(entry.timeIn).toDateString()}`;
+      if (!entriesByEmployeeDay.has(key)) {
+        entriesByEmployeeDay.set(key, []);
+      }
+      entriesByEmployeeDay.get(key)!.push(entry);
+    });
+
+    let totalPayroll = 0;
+    const employeePayroll = new Map<string, boolean>();
+
+    entriesByEmployeeDay.forEach((dayEntries, key) => {
+      const employeeName = key.split('_')[0];
+      const employee = employees.find((e: any) => e.name === employeeName);
+      
+      if (employee) {
+        employeePayroll.set(employeeName, true);
+        const regularRate = employee.rate || 0;
+        const overtimeRate = employee.overtimeRate || regularRate * 1.5;
+        
+        const dayTotal = dayEntries.reduce((sum: number, entry: any) => sum + (entry.hoursWorked || 0), 0);
+        
+        let regularPay = 0;
+        let overtimePay = 0;
+        
+        if (dayTotal <= 8) {
+          regularPay = dayTotal * regularRate;
+        } else {
+          regularPay = 8 * regularRate;
+          overtimePay = (dayTotal - 8) * overtimeRate;
+        }
+        
+        const dayPay = regularPay + overtimePay;
+        totalPayroll += dayPay;
+      }
+    });
+
     const totalExpenses = filteredCosts.reduce((sum, cost) => sum + cost.total, 0);
-    const totalPayroll = filteredPayroll.reduce((sum, entry) => sum + entry.totalPay, 0);
     const totalInventoryValue = inventory.reduce((sum, item) => sum + item.total_amount, 0);
-    const totalHours = timeEntries.reduce((sum, entry) => {
+    const totalHours = filteredTimeEntries.reduce((sum, entry) => {
       try {
         const timeIn = new Date(entry.timeIn).getTime();
         const timeOut = new Date(entry.timeOut).getTime();
@@ -193,10 +237,10 @@ export default function ComprehensiveReports() {
       totalHours: Math.round(totalHours * 100) / 100,
       projectCount: filteredProjects.length,
       costCount: filteredCosts.length,
-      employeeCount: new Set(payroll.map(p => p.employeeName)).size,
+      employeeCount: employeePayroll.size,
       itemCount: inventory.length
     });
-  }, [costs, payroll, projects, inventory, timeEntries, selectedProject]);
+  }, [costs, employees, projects, inventory, timeEntries, selectedProject]);
 
   // Handle report generation
   const handleGenerateReport = async () => {
@@ -226,7 +270,7 @@ export default function ComprehensiveReports() {
       const reportData: ReportData = {
         projects: selectedProject === 'All Projects' ? projects : projects.filter(p => p.projectName === selectedProject),
         costs: selectedProject === 'All Projects' ? costs : costs.filter(c => c.project_name === selectedProject),
-        payroll,
+        payroll: payroll.length > 0 ? payroll : [], // Keep payroll array even if empty for backward compatibility
         inventory,
         timeEntries,
         filters: {

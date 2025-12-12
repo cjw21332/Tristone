@@ -203,38 +203,72 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
     };
 
     const drawTableHeader = (yPos: number, columns: Array<{ label: string; width: number }>) => {
+      const headerHeight = 8;
+      const headerPadding = 2;
+      
       doc.setFillColor(COLORS.accent.r, COLORS.accent.g, COLORS.accent.b);
       let xPos = margin;
       
       columns.forEach(col => {
-        doc.rect(xPos, yPos, col.width, 6, 'F');
+        // Draw cell border
+        doc.setDrawColor(220, 220, 220);
+        doc.setLineWidth(0.3);
+        doc.rect(xPos, yPos, col.width, headerHeight, 'F');
+        
+        // Draw text
         doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
-        doc.setFontSize(7);
+        doc.setFontSize(8);
         doc.setFont('Helvetica', 'bold');
-        doc.text(col.label, xPos + 1, yPos + 4, { maxWidth: col.width - 2 });
+        doc.text(col.label, xPos + headerPadding, yPos + headerPadding + 2, { 
+          maxWidth: col.width - (headerPadding * 2),
+          align: 'left'
+        });
         xPos += col.width;
       });
 
-      return yPos + 6;
+      // Draw bottom border line
+      doc.setDrawColor(180, 180, 180);
+      doc.setLineWidth(0.5);
+      doc.line(margin, yPos + headerHeight, margin + contentWidth, yPos + headerHeight);
+
+      return yPos + headerHeight;
     };
 
     const drawTableRow = (yPos: number, values: string[], columns: Array<{ width: number }>, isAlternate: boolean) => {
+      const rowHeight = 7.5;
+      const rowPadding = 1.5;
+      
+      // Draw background
       if (isAlternate) {
         doc.setFillColor(COLORS.lightGray.r, COLORS.lightGray.g, COLORS.lightGray.b);
-        doc.rect(margin, yPos, contentWidth, 5, 'F');
+      } else {
+        doc.setFillColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
       }
+      doc.rect(margin, yPos, contentWidth, rowHeight, 'F');
+
+      // Draw cell borders
+      doc.setDrawColor(220, 220, 220);
+      doc.setLineWidth(0.2);
+      let xPos = margin;
+      columns.forEach((col) => {
+        doc.rect(xPos, yPos, col.width, rowHeight);
+        xPos += col.width;
+      });
 
       doc.setTextColor(COLORS.darkText.r, COLORS.darkText.g, COLORS.darkText.b);
-      doc.setFontSize(7);
+      doc.setFontSize(8);
       doc.setFont('Helvetica', 'normal');
 
-      let xPos = margin;
+      xPos = margin;
       values.forEach((value, idx) => {
-        doc.text(value, xPos + 1, yPos + 3.5, { maxWidth: columns[idx].width - 2 });
+        doc.text(value, xPos + rowPadding, yPos + rowPadding + 2, { 
+          maxWidth: columns[idx].width - (rowPadding * 2),
+          align: 'left'
+        });
         xPos += columns[idx].width;
       });
 
-      return yPos + 5;
+      return yPos + rowHeight;
     };
 
     // PAGE 1: TITLE PAGE & EXECUTIVE SUMMARY
@@ -251,7 +285,7 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
     const isAllProjects = data.filters.project === 'All Projects';
     const titleText = isAllProjects ? 'COMPREHENSIVE PROJECT REPORT - ALL PROJECTS' : `COMPREHENSIVE PROJECT REPORT - ${data.filters.project.toUpperCase()}`;
     doc.text(titleText, margin, yPos);
-    yPos += 12;
+    yPos += 15;
 
     // Filter Information
     yPos = addSectionTitle(yPos, 'Report Information');
@@ -259,7 +293,7 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
     yPos = addInfoRow(yPos, 'Project(s):', data.filters.project);
     yPos = addInfoRow(yPos, 'Date Range:', data.filters.dateRange);
     yPos = addInfoRow(yPos, 'Generated:', new Date().toLocaleString());
-    yPos += 3;
+    yPos += 6;
 
     // Single Project Overview (if not "All Projects")
     if (!isAllProjects && data.projects.length > 0) {
@@ -274,7 +308,7 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
       yPos = addInfoRow(yPos, 'Status:', mainProject.status);
       yPos = addInfoRow(yPos, 'Start Date:', formatDate(mainProject.startDate));
       yPos = addInfoRow(yPos, 'End Date:', mainProject.endDate ? formatDate(mainProject.endDate) : 'Ongoing');
-      yPos += 3;
+      yPos += 6;
 
       if (mainProject.description) {
         yPos = addSubsectionTitle(yPos, 'Description:');
@@ -283,15 +317,16 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
         doc.setTextColor(COLORS.lightText.r, COLORS.lightText.g, COLORS.lightText.b);
         const splitDesc = doc.splitTextToSize(mainProject.description, contentWidth - 4);
         doc.text(splitDesc, margin + 2, yPos);
-        yPos += splitDesc.length * 3 + 3;
+        yPos += splitDesc.length * 3 + 4;
       }
 
-      yPos += 3;
+      yPos += 5;
     }
 
     // Executive Summary Stats
-    yPos = checkPageBreak(yPos, 30);
+    yPos = checkPageBreak(yPos, 35);
     yPos = addSectionTitle(yPos, 'Executive Summary');
+    yPos += 2;
 
     if (data.totalStats) {
       const totalHours = data.totalStats.totalHours || 0;
@@ -325,18 +360,19 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
         doc.text(stat.value, statX + 2, statY + 6);
       });
 
-      yPos += 20;
+      yPos += 22;
     }
 
     // PAGE 2+: PROJECT COSTS & RECEIPTS
+    yPos = checkPageBreak(yPos, 15);
     if (data.costs && data.costs.length > 0) {
       const costColumns = [
-        { label: 'Date', width: 20 },
-        { label: 'Type', width: 22 },
-        { label: 'Category', width: 30 },
-        { label: 'Qty/Unit', width: 20 },
-        { label: 'Unit Cost', width: 20 },
-        { label: 'Total', width: 22 }
+        { label: 'Date', width: 22 },
+        { label: 'Type', width: 24 },
+        { label: 'Category', width: 28 },
+        { label: 'Qty/Unit', width: 26 },
+        { label: 'Unit Cost', width: 26 },
+        { label: 'Total', width: 26 }
       ];
 
       if (isAllProjects) {
@@ -350,13 +386,13 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
         });
 
         Object.entries(costsByProject).forEach(([projectName, projectCosts]) => {
-          yPos = checkPageBreak(yPos, 15);
+          yPos = checkPageBreak(yPos, 25);
           yPos = addSectionTitle(yPos, `Project Costs & Receipts - ${projectName}`);
           yPos = drawTableHeader(yPos, costColumns);
 
           let costTotal = 0;
           projectCosts.forEach((cost, idx) => {
-            yPos = checkPageBreak(yPos, 8);
+            yPos = checkPageBreak(yPos, 10);
             const values = [
               formatDate(cost.date),
               cost.type,
@@ -369,15 +405,15 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
             costTotal += cost.total;
           });
 
-          yPos += 2;
+          yPos += 3;
           doc.setFillColor(COLORS.accent.r, COLORS.accent.g, COLORS.accent.b);
-          doc.rect(margin, yPos, contentWidth, 6, 'F');
+          doc.rect(margin, yPos, contentWidth, 8, 'F');
           doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
           doc.setFontSize(8);
           doc.setFont('Helvetica', 'bold');
-          doc.text('SUBTOTAL:', margin + 2, yPos + 4);
-          doc.text(formatCurrency(costTotal), pageWidth - margin - 30, yPos + 4);
-          yPos += 8;
+          doc.text('SUBTOTAL:', margin + 2, yPos + 5);
+          doc.text(formatCurrency(costTotal), pageWidth - margin - 30, yPos + 5);
+          yPos += 11;
         });
       } else {
         // Single project view
@@ -392,7 +428,7 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
           : data.costs;
 
         filteredCosts.forEach((cost, idx) => {
-          yPos = checkPageBreak(yPos, 8);
+          yPos = checkPageBreak(yPos, 10);
           const values = [
             formatDate(cost.date),
             cost.type,
@@ -405,27 +441,28 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
           costTotal += cost.total;
         });
 
-        yPos += 2;
+        yPos += 3;
         doc.setFillColor(COLORS.accent.r, COLORS.accent.g, COLORS.accent.b);
-        doc.rect(margin, yPos, contentWidth, 6, 'F');
+        doc.rect(margin, yPos, contentWidth, 8, 'F');
         doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
         doc.setFontSize(8);
         doc.setFont('Helvetica', 'bold');
-        doc.text('TOTAL EXPENSES:', margin + 2, yPos + 4);
-        doc.text(formatCurrency(costTotal), pageWidth - margin - 30, yPos + 4);
-        yPos += 8;
+        doc.text('TOTAL EXPENSES:', margin + 2, yPos + 5);
+        doc.text(formatCurrency(costTotal), pageWidth - margin - 30, yPos + 5);
+        yPos += 11;
       }
     }
 
     // PAGE 3: INVENTORY & MATERIALS
+    yPos = checkPageBreak(yPos, 15);
     if (data.inventory && data.inventory.length > 0) {
       const inventoryColumns = [
-        { label: 'Item Code', width: 25 },
-        { label: 'Description', width: 40 },
+        { label: 'Item Code', width: 20 },
+        { label: 'Description', width: 45 },
         { label: 'Category', width: 25 },
-        { label: 'Qty', width: 15 },
-        { label: 'Unit Cost', width: 20 },
-        { label: 'Total Value', width: 20 }
+        { label: 'Qty', width: 18 },
+        { label: 'Unit Cost', width: 26 },
+        { label: 'Total Value', width: 26 }
       ];
 
       if (isAllProjects) {
@@ -440,13 +477,13 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
         });
 
         Object.entries(inventoryByProject).forEach(([projectName, projectInventory]) => {
-          yPos = checkPageBreak(yPos, 15);
+          yPos = checkPageBreak(yPos, 25);
           yPos = addSectionTitle(yPos, `Inventory & Materials - ${projectName}`);
           yPos = drawTableHeader(yPos, inventoryColumns);
 
           let inventoryTotal = 0;
           projectInventory.forEach((item, idx) => {
-            yPos = checkPageBreak(yPos, 8);
+            yPos = checkPageBreak(yPos, 10);
             const values = [
               item.item_code,
               item.item_description,
@@ -459,15 +496,15 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
             inventoryTotal += item.total_amount;
           });
 
-          yPos += 2;
+          yPos += 3;
           doc.setFillColor(COLORS.warning.r, COLORS.warning.g, COLORS.warning.b);
-          doc.rect(margin, yPos, contentWidth, 6, 'F');
+          doc.rect(margin, yPos, contentWidth, 8, 'F');
           doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
           doc.setFontSize(8);
           doc.setFont('Helvetica', 'bold');
-          doc.text('SUBTOTAL:', margin + 2, yPos + 4);
-          doc.text(formatCurrency(inventoryTotal), pageWidth - margin - 30, yPos + 4);
-          yPos += 8;
+          doc.text('SUBTOTAL:', margin + 2, yPos + 5);
+          doc.text(formatCurrency(inventoryTotal), pageWidth - margin - 30, yPos + 5);
+          yPos += 11;
         });
       } else {
         // Single project view
@@ -482,7 +519,7 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
           : data.inventory;
 
         filteredInventory.forEach((item, idx) => {
-          yPos = checkPageBreak(yPos, 8);
+          yPos = checkPageBreak(yPos, 10);
           const values = [
             item.item_code,
             item.item_description,
@@ -495,26 +532,27 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
           inventoryTotal += item.total_amount;
         });
 
-        yPos += 2;
+        yPos += 3;
         doc.setFillColor(COLORS.warning.r, COLORS.warning.g, COLORS.warning.b);
-        doc.rect(margin, yPos, contentWidth, 6, 'F');
+        doc.rect(margin, yPos, contentWidth, 8, 'F');
         doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
         doc.setFontSize(8);
         doc.setFont('Helvetica', 'bold');
-        doc.text('TOTAL INVENTORY VALUE:', margin + 2, yPos + 4);
-        doc.text(formatCurrency(inventoryTotal), pageWidth - margin - 30, yPos + 4);
-        yPos += 8;
+        doc.text('TOTAL INVENTORY VALUE:', margin + 2, yPos + 5);
+        doc.text(formatCurrency(inventoryTotal), pageWidth - margin - 30, yPos + 5);
+        yPos += 11;
       }
     }
 
     // PAGE 4: EMPLOYEES & PAYROLL
+    yPos = checkPageBreak(yPos, 15);
     if (data.payroll && data.payroll.length > 0) {
       const payrollColumns = [
-        { label: 'Employee', width: 35 },
-        { label: 'Date', width: 20 },
-        { label: 'Rate/Hour', width: 20 },
-        { label: 'Hours Worked', width: 20 },
-        { label: 'Total Pay', width: 25 }
+        { label: 'Employee', width: 38 },
+        { label: 'Date', width: 26 },
+        { label: 'Rate/Hour', width: 26 },
+        { label: 'Hours Worked', width: 26 },
+        { label: 'Total Pay', width: 26 }
       ];
 
       if (isAllProjects) {
@@ -529,13 +567,13 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
         });
 
         Object.entries(payrollByProject).forEach(([projectName, projectPayroll]) => {
-          yPos = checkPageBreak(yPos, 15);
+          yPos = checkPageBreak(yPos, 25);
           yPos = addSectionTitle(yPos, `Employees & Payroll - ${projectName}`);
           yPos = drawTableHeader(yPos, payrollColumns);
 
           let payrollTotal = 0;
           projectPayroll.forEach((entry, idx) => {
-            yPos = checkPageBreak(yPos, 8);
+            yPos = checkPageBreak(yPos, 10);
             const values = [
               entry.employeeName,
               formatDate(entry.dateAdded),
@@ -547,15 +585,15 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
             payrollTotal += entry.totalPay;
           });
 
-          yPos += 2;
+          yPos += 3;
           doc.setFillColor(COLORS.success.r, COLORS.success.g, COLORS.success.b);
-          doc.rect(margin, yPos, contentWidth, 6, 'F');
+          doc.rect(margin, yPos, contentWidth, 8, 'F');
           doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
           doc.setFontSize(8);
           doc.setFont('Helvetica', 'bold');
-          doc.text('SUBTOTAL:', margin + 2, yPos + 4);
-          doc.text(formatCurrency(payrollTotal), pageWidth - margin - 30, yPos + 4);
-          yPos += 8;
+          doc.text('SUBTOTAL:', margin + 2, yPos + 5);
+          doc.text(formatCurrency(payrollTotal), pageWidth - margin - 30, yPos + 5);
+          yPos += 11;
         });
       } else {
         // Single project view
@@ -570,7 +608,7 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
           : data.payroll;
 
         filteredPayroll.forEach((entry, idx) => {
-          yPos = checkPageBreak(yPos, 8);
+          yPos = checkPageBreak(yPos, 10);
           const values = [
             entry.employeeName,
             formatDate(entry.dateAdded),
@@ -582,26 +620,27 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
           payrollTotal += entry.totalPay;
         });
 
-        yPos += 2;
+        yPos += 3;
         doc.setFillColor(COLORS.success.r, COLORS.success.g, COLORS.success.b);
-        doc.rect(margin, yPos, contentWidth, 6, 'F');
+        doc.rect(margin, yPos, contentWidth, 8, 'F');
         doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
         doc.setFontSize(8);
         doc.setFont('Helvetica', 'bold');
-        doc.text('TOTAL PAYROLL:', margin + 2, yPos + 4);
-        doc.text(formatCurrency(payrollTotal), pageWidth - margin - 30, yPos + 4);
-        yPos += 8;
+        doc.text('TOTAL PAYROLL:', margin + 2, yPos + 5);
+        doc.text(formatCurrency(payrollTotal), pageWidth - margin - 30, yPos + 5);
+        yPos += 11;
       }
     }
 
     // PAGE 5: TIME & ATTENDANCE
+    yPos = checkPageBreak(yPos, 15);
     if (data.timeEntries && data.timeEntries.length > 0) {
       const timeColumns = [
-        { label: 'Employee', width: 30 },
-        { label: 'Date', width: 25 },
-        { label: 'Time In', width: 20 },
-        { label: 'Time Out', width: 20 },
-        { label: 'Hours', width: 25 }
+        { label: 'Employee', width: 32 },
+        { label: 'Date', width: 26 },
+        { label: 'Time In', width: 24 },
+        { label: 'Time Out', width: 24 },
+        { label: 'Hours', width: 26 }
       ];
 
       if (isAllProjects) {
@@ -616,13 +655,13 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
         });
 
         Object.entries(timeByProject).forEach(([projectName, projectTime]) => {
-          yPos = checkPageBreak(yPos, 15);
+          yPos = checkPageBreak(yPos, 25);
           yPos = addSectionTitle(yPos, `Time & Attendance - ${projectName}`);
           yPos = drawTableHeader(yPos, timeColumns);
 
           let totalHours = 0;
           projectTime.forEach((entry, idx) => {
-            yPos = checkPageBreak(yPos, 8);
+            yPos = checkPageBreak(yPos, 10);
             const hours = entry.hoursWorked || 0;
             const values = [
               entry.employeeName,
@@ -635,15 +674,15 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
             totalHours += hours;
           });
 
-          yPos += 2;
+          yPos += 3;
           doc.setFillColor(COLORS.danger.r, COLORS.danger.g, COLORS.danger.b);
-          doc.rect(margin, yPos, contentWidth, 6, 'F');
+          doc.rect(margin, yPos, contentWidth, 8, 'F');
           doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
           doc.setFontSize(8);
           doc.setFont('Helvetica', 'bold');
-          doc.text('SUBTOTAL:', margin + 2, yPos + 4);
-          doc.text(`${totalHours.toFixed(2)} hours`, pageWidth - margin - 30, yPos + 4);
-          yPos += 8;
+          doc.text('SUBTOTAL:', margin + 2, yPos + 5);
+          doc.text(`${totalHours.toFixed(2)} hours`, pageWidth - margin - 30, yPos + 5);
+          yPos += 11;
         });
       } else {
         // Single project view
@@ -658,7 +697,7 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
           : data.timeEntries;
 
         filteredTimeEntries.forEach((entry, idx) => {
-          yPos = checkPageBreak(yPos, 8);
+          yPos = checkPageBreak(yPos, 10);
           const hours = entry.hoursWorked || 0;
           const values = [
             entry.employeeName,
@@ -671,48 +710,48 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
           totalHours += hours;
         });
 
-        yPos += 2;
+        yPos += 3;
         doc.setFillColor(COLORS.danger.r, COLORS.danger.g, COLORS.danger.b);
-        doc.rect(margin, yPos, contentWidth, 6, 'F');
+        doc.rect(margin, yPos, contentWidth, 8, 'F');
         doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
         doc.setFontSize(8);
         doc.setFont('Helvetica', 'bold');
-        doc.text('TOTAL HOURS WORKED:', margin + 2, yPos + 4);
-        doc.text(`${totalHours.toFixed(2)} hours`, pageWidth - margin - 30, yPos + 4);
-        yPos += 8;
+        doc.text('TOTAL HOURS WORKED:', margin + 2, yPos + 5);
+        doc.text(`${totalHours.toFixed(2)} hours`, pageWidth - margin - 30, yPos + 5);
+        yPos += 11;
       }
     }
 
     // FINAL SUMMARY PAGE
-    yPos = checkPageBreak(yPos, 35);
+    yPos = checkPageBreak(yPos, 40);
     yPos = addSectionTitle(yPos, 'Final Summary & Totals');
 
     // Summary Box with all totals
-    yPos += 3;
+    yPos += 5;
     doc.setFontSize(9);
     doc.setFont('Helvetica', 'normal');
     
-    yPos = addInfoRow(yPos, 'Total Project Expenses:', data.totalStats ? formatCurrency(data.totalStats.totalExpenses || 0) : 'P0.00');
-    yPos = addInfoRow(yPos, 'Total Payroll:', data.totalStats ? formatCurrency(data.totalStats.totalPayroll || 0) : 'P0.00');
-    yPos = addInfoRow(yPos, 'Total Inventory Value:', data.totalStats ? formatCurrency(data.totalStats.totalInventoryValue || 0) : 'P0.00');
-    yPos = addInfoRow(yPos, 'Total Hours Worked:', data.totalStats ? `${(data.totalStats.totalHours || 0).toFixed(2)} hours` : '0 hours');
+    yPos = addInfoRow(yPos, 'Total Project Expenses:', data.totalStats ? formatCurrency(data.totalStats.totalExpenses || 0) : 'P0.00', 55);
+    yPos = addInfoRow(yPos, 'Total Payroll:', data.totalStats ? formatCurrency(data.totalStats.totalPayroll || 0) : 'P0.00', 55);
+    yPos = addInfoRow(yPos, 'Total Inventory Value:', data.totalStats ? formatCurrency(data.totalStats.totalInventoryValue || 0) : 'P0.00', 55);
+    yPos = addInfoRow(yPos, 'Total Hours Worked:', data.totalStats ? `${(data.totalStats.totalHours || 0).toFixed(2)} hours` : '0 hours', 55);
 
-    yPos += 5;
+    yPos += 8;
     
     // Grand Total Box
     doc.setFillColor(COLORS.primary.r, COLORS.primary.g, COLORS.primary.b);
-    doc.rect(margin, yPos, contentWidth, 8, 'F');
+    doc.rect(margin, yPos, contentWidth, 10, 'F');
     doc.setTextColor(COLORS.white.r, COLORS.white.g, COLORS.white.b);
-    doc.setFontSize(9);
+    doc.setFontSize(10);
     doc.setFont('Helvetica', 'bold');
 
     if (data.totalStats) {
       const grandTotal = (data.totalStats.totalExpenses || 0) + (data.totalStats.totalPayroll || 0) + (data.totalStats.totalInventoryValue || 0);
-      doc.text('GRAND TOTAL:', margin + 2, yPos + 5);
-      doc.text(formatCurrency(grandTotal), pageWidth - margin - 30, yPos + 5);
+      doc.text('GRAND TOTAL:', margin + 2, yPos + 6.5);
+      doc.text(formatCurrency(grandTotal), pageWidth - margin - 30, yPos + 6.5);
     }
 
-    yPos += 12;
+    yPos += 15;
     
     // Report Metadata
     doc.setFontSize(8);
@@ -724,7 +763,8 @@ export const generateComprehensiveReport = (data: ComprehensiveReportData, filen
     doc.text(`Project(s): ${data.filters.project}`, margin, yPos + 15);
 
     // Save PDF
-    const pdfFilename = filename || `Comprehensive-Report-${mainProject?.projectName.replace(/\s+/g, '_') || 'All'}-${new Date().toISOString().split('T')[0]}.pdf`;
+    const projectName = data.projects.length > 0 ? data.projects[0].projectName : 'All';
+    const pdfFilename = filename || `Comprehensive-Report-${projectName.replace(/\s+/g, '_')}-${new Date().toISOString().split('T')[0]}.pdf`;
     doc.save(pdfFilename);
 
     return { success: true, message: `Report generated: ${pdfFilename}` };

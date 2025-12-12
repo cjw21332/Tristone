@@ -14,6 +14,7 @@ export interface EmployeeData {
   name: string;
   position: string;
   rate: number;
+  overtimeRate?: number;
 }
 
 const POSITIONS = [
@@ -38,17 +39,22 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit, editMode =
   const [formData, setFormData] = useState<EmployeeData>({
     name: '',
     position: '',
-    rate: 0
+    rate: 0,
+    overtimeRate: 0
   });
 
   useEffect(() => {
     if (isOpen && editMode && initialData) {
-      setFormData(initialData);
+      setFormData({
+        ...initialData,
+        overtimeRate: initialData.overtimeRate || (initialData.rate * 1.5)
+      });
     } else if (isOpen && !editMode) {
       setFormData({
         name: '',
         position: '',
-        rate: 0
+        rate: 0,
+        overtimeRate: 0
       });
     }
   }, [isOpen, editMode, initialData]);
@@ -59,11 +65,17 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit, editMode =
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit(formData);
+    // If overtime rate is 0, set it to 1.5x the regular rate
+    const finalOvertimeRate = formData.overtimeRate || formData.rate * 1.5;
+    onSubmit({
+      ...formData,
+      overtimeRate: finalOvertimeRate
+    });
     setFormData({
       name: '',
       position: '',
-      rate: 0
+      rate: 0,
+      overtimeRate: 0
     });
   };
 
@@ -71,7 +83,8 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit, editMode =
     setFormData({
       name: '',
       position: '',
-      rate: 0
+      rate: 0,
+      overtimeRate: 0
     });
     onClose();
   };
@@ -137,7 +150,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit, editMode =
 
                   <div>
                     <label className="block text-sm font-medium text-gray-900 mb-1.5">
-                      Rate
+                      Regular Rate (Hourly)
                     </label>
                     <input
                       type="number"
@@ -146,6 +159,20 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit, editMode =
                       onChange={(e) => handleChange('rate', parseFloat(e.target.value) || 0)}
                       className="w-full px-3 py-2 border border-[#FA5426] rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] transition-all duration-200 text-sm"
                       required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-900 mb-1.5">
+                      Overtime Rate (Hourly) {formData.rate ? `(1.5x = P${(formData.rate * 1.5).toFixed(2)})` : ''}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={formData.overtimeRate || ''}
+                      onChange={(e) => handleChange('overtimeRate', parseFloat(e.target.value) || 0)}
+                      placeholder={formData.rate ? `${(formData.rate * 1.5).toFixed(2)}` : 'Auto-calculated'}
+                      className="w-full px-3 py-2 border border-[#FA5426] rounded focus:outline-none focus:ring-1 focus:ring-[#FA5426] transition-all duration-200 text-sm"
                     />
                   </div>
 
