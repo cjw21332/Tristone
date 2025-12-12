@@ -35,19 +35,29 @@ def get_contacts():
         # Filter by service if provided
         service = request.args.get('service')
         if service and service != 'All Services':
-            query['serviceInterestedIn'] = service
+            query['$or'] = [
+                {'serviceInterestedIn': service},
+                {'service': service},
+                {'serviceType': service}
+            ]
 
         # Search by name or email if provided
         search = request.args.get('search')
         if search:
             query['$or'] = [
                 {'fullName': {'$regex': search, '$options': 'i'}},
+                {'name': {'$regex': search, '$options': 'i'}},
+                {'company': {'$regex': search, '$options': 'i'}},
                 {'email': {'$regex': search, '$options': 'i'}},
                 {'phone': {'$regex': search, '$options': 'i'}}
             ]
 
         # Fetch contacts sorted by date (newest first)
-        contacts = list(contacts_collection.find(query).sort('date', -1))
+        contacts = list(contacts_collection.find(query).sort([
+            ('date', -1),
+            ('preferredDate', -1),
+            ('createdAt', -1)
+        ]))
 
         # Convert ObjectId to string
         for contact in contacts:

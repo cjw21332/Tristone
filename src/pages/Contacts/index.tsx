@@ -6,28 +6,35 @@ import Sidebar from '../../components/Layout/Sidebar';
 
 interface Contact {
   _id: string;
-  fullName: string;
+  fullName?: string;
+  name?: string;
+  company?: string;
   email: string;
   date?: string;
   preferredDate?: string;
   serviceInterestedIn?: string;
   service?: string;
+  serviceType?: string;
   projectDetail?: string;
   projectDetails?: string;
+  message?: string;
   phone?: string;
   status?: string;
   createdAt?: string;
+  updatedAt?: string;
 }
 
 // Helper to get the correct field value from either old or new schema
-const getContactField = (contact: Contact, fieldName: 'date' | 'service' | 'projectDetail') => {
+const getContactField = (contact: Contact, fieldName: 'date' | 'service' | 'projectDetail' | 'name') => {
   switch (fieldName) {
+    case 'name':
+      return contact.fullName || contact.name || contact.company || '';
     case 'date':
       return contact.preferredDate || contact.date || contact.createdAt || '';
     case 'service':
-      return contact.serviceInterestedIn || contact.service || '';
+      return contact.serviceInterestedIn || contact.service || contact.serviceType || '';
     case 'projectDetail':
-      return contact.projectDetail || contact.projectDetails || '';
+      return contact.projectDetail || contact.projectDetails || contact.message || '';
     default:
       return '';
   }
@@ -104,7 +111,7 @@ export default function Contacts() {
     // Filter by search query
     if (search.trim()) {
       filtered = filtered.filter(contact =>
-        contact.fullName.toLowerCase().includes(search.toLowerCase()) ||
+        getContactField(contact, 'name').toLowerCase().includes(search.toLowerCase()) ||
         contact.email.toLowerCase().includes(search.toLowerCase()) ||
         contact.phone?.toLowerCase().includes(search.toLowerCase())
       );
@@ -365,7 +372,7 @@ export default function Contacts() {
                           className="hover:bg-gray-50 transition-colors"
                         >
                           <td className="px-6 py-4 text-sm text-gray-900 font-medium">
-                            {contact.fullName}
+                            {getContactField(contact, 'name')}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-600">
                             {contact.email}
@@ -496,7 +503,7 @@ export default function Contacts() {
                 {/* Full Name */}
                 <div>
                   <label className="text-sm font-semibold text-gray-600 uppercase tracking-wider">Full Name</label>
-                  <p className="text-gray-900 font-medium mt-2">{selectedContact.fullName}</p>
+                  <p className="text-gray-900 font-medium mt-2">{getContactField(selectedContact, 'name')}</p>
                 </div>
 
                 {/* Email */}
@@ -628,7 +635,7 @@ export default function Contacts() {
                 </label>
                 <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
                   <p className="text-xs text-gray-500 mb-2">
-                    <strong>From:</strong> {selectedContact.fullName}
+                    <strong>From:</strong> {getContactField(selectedContact, 'name')}
                   </p>
                   <p className="text-xs text-gray-500 mb-3">
                     <strong>Date:</strong> {formatDate(getContactField(selectedContact, 'date'))}
