@@ -17,6 +17,8 @@ services:
         value: mongodb+srv://tonetris76_db_user:EiaXN27MEIMGbET6@cluster0.sbjjfkf.mongodb.net/?retryWrites=true&w=majority
       - key: DB_NAME
         value: tristone_construction
+      - key: SENDGRID_API_KEY
+        value: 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
     plan: starter
 
 databases:
