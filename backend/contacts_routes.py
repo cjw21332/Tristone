@@ -1,14 +1,14 @@
 from flask import Blueprint, request, jsonify, current_app
 from bson import ObjectId
-from db import get_db
+from db import get_client_website_db
 from datetime import datetime
 from email_service import send_reply_email
 
 contacts_bp = Blueprint('contacts_bp', __name__)
 
 def get_db_connection():
-    """Return shared DB instance from helper"""
-    return get_db()
+    """Return client-website DB instance"""
+    return get_client_website_db()
 
 def validate_object_id(id_string):
     """Validate if string is a valid ObjectId"""

@@ -13,3 +13,7 @@ db = client[DB_NAME]
 def get_db():
     """Return the shared database instance"""
     return db
+
+def get_client_website_db():
+    """Return the client-website database instance"""
+    return client['client-website']
