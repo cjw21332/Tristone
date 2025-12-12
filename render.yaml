@@ -13,6 +13,10 @@ services:
         value: 1
       - key: NODE_ENV
         value: production
+      - key: MONGO_URI
+        value: mongodb+srv://tonetris76_db_user:EiaXN27MEIMGbET6@cluster0.sbjjfkf.mongodb.net/?retryWrites=true&w=majority
+      - key: DB_NAME
+        value: tristone_construction
     plan: starter
 
 databases:
