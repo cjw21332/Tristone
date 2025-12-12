@@ -151,18 +151,6 @@ def create_progress_entry(project_id):
                 uploaded_files = request.files.getlist('photos')
                 
                 if uploaded_files:
-                    # Create progress entry folder
-                    progress_folder = os.path.join(UPLOAD_FOLDER, project_id, 'progress-entries')
-                    try:
-                        os.makedirs(progress_folder, exist_ok=True)
-                        print(f"✓ Created progress folder: {progress_folder}")
-                    except Exception as e:
-                        print(f"✗ Error creating progress folder: {e}")
-                        return jsonify({
-                            'success': False,
-                            'message': f'Failed to create upload folder: {str(e)}'
-                        }), 500
-                    
                     for idx, photo_file in enumerate(uploaded_files):
                         if photo_file and photo_file.filename:
                             try:
@@ -174,43 +162,22 @@ def create_progress_entry(project_id):
                                     print(f"Warning: Photo {idx} is empty")
                                     continue
                                 
-                                # Create unique filename
-                                file_id = ObjectId()
-                                file_extension = photo_file.filename.split('.')[-1] if '.' in photo_file.filename else 'jpg'
-                                stored_filename = f"{file_id}.{file_extension}"
-                                stored_file_path = os.path.join(progress_folder, stored_filename)
-                                
-                                # Save file to disk
-                                print(f"Saving photo {idx}: {stored_file_path}")
-                                with open(stored_file_path, 'wb') as f:
-                                    bytes_written = f.write(file_data)
-                                    print(f"✓ Wrote {bytes_written} bytes to {stored_file_path}")
-                                
-                                # Verify file was actually written
-                                if not os.path.exists(stored_file_path):
-                                    print(f"✗ File does not exist after writing: {stored_file_path}")
-                                    continue
-                                
                                 # Calculate file hash
                                 file_hash = hashlib.sha256(file_data).hexdigest()
                                 
-                                # Generate relative URL for MongoDB (e.g., /uploads/project_id/progress-entries/filename.jpg)
-                                relative_url = generate_relative_url(project_id, 'progress-entries', stored_filename)
-                                
-                                # Store metadata
+                                # Store metadata with base64 data
                                 photo_meta = {
                                     'original_name': photo_file.filename,
                                     'file_type': photo_file.content_type or 'image/jpeg',
                                     'size': file_size,
-                                    'storage_path': relative_url,  # Store relative URL, not absolute path
+                                    'data': base64.b64encode(file_data).decode('utf-8'),  # Store base64 data
                                     'file_hash': file_hash,
-                                    'file_id': str(file_id),
                                     'uploaded_at': datetime.utcnow()
                                 }
                                 photo_metadata.append(photo_meta)
-                                print(f"✓ Photo {idx} metadata created: {relative_url}")
+                                print(f"✓ Photo {idx} stored in database: {photo_file.filename}")
                             except Exception as e:
-                                print(f"✗ Error saving photo {idx}: {e}")
+                                print(f"✗ Error processing photo {idx}: {e}")
                                 import traceback
                                 traceback.print_exc()
                                 continue
@@ -758,6 +725,17 @@ def get_progress_entry_details(project_id, entry_id):
         # Convert ObjectId to string
         entry['_id'] = str(entry['_id'])
 
+        # Transform photo_metadata to images array for frontend
+        images = []
+        for idx, photo in enumerate(entry.get('photo_metadata', [])):
+            images.append({
+                'id': str(idx),
+                'name': photo.get('original_name', f'photo_{idx}.jpg'),
+                'url': f'/api/projects/{project_id}/progress-entries/{entry_id}/photos/{idx}'
+            })
+        entry['images'] = images
+        entry['photos'] = [img['url'] for img in images]
+
         return jsonify({
             'success': True,
             'entry': entry
@@ -816,16 +794,8 @@ def delete_progress_entry_photo(project_id, entry_id, photo_index):
             }), 404
 
         photo_meta = photo_metadata[photo_idx]
-        storage_path = photo_meta.get('storage_path')
 
-        # Delete the file from disk if it exists
-        if storage_path and os.path.exists(storage_path):
-            try:
-                os.remove(storage_path)
-            except Exception as e:
-                print(f"Warning: Could not delete stored file: {e}")
-
-        # Remove the photo from the metadata array
+        # Remove the photo from the metadata array (no file to delete since stored in DB)
         photo_metadata.pop(photo_idx)
 
         # Update the progress entry in the database
@@ -911,50 +881,66 @@ def get_progress_entry_photo(project_id, entry_id, photo_index):
             }), 404
 
         photo_meta = photo_metadata[photo_idx]
-        storage_path = photo_meta.get('storage_path')
         filename = photo_meta.get('original_name', f'photo_{photo_idx}.jpg')
         file_type = photo_meta.get('file_type', 'image/jpeg')
         
-        print(f"Photo request: entry_id={entry_id}, photo_idx={photo_idx}, storage_path={storage_path}")
+        print(f"Photo request: entry_id={entry_id}, photo_idx={photo_idx}")
 
-        # Check if file exists on disk (convert relative URL back to file path)
-        if storage_path:
-            # If storage_path is a relative URL (starts with /uploads), convert to disk path
-            if storage_path.startswith('/uploads/'):
-                # Remove /uploads/ prefix and use the rest as relative path
-                relative_path = storage_path[9:]  # len('/uploads/') = 9
-                disk_path = os.path.join(UPLOAD_FOLDER, relative_path)
-            elif storage_path.startswith('/'):
-                disk_path = os.path.join(UPLOAD_FOLDER, storage_path.lstrip('/'))
-            else:
-                disk_path = storage_path
-            
-            print(f"Looking for file at: {disk_path}")
-            
-            if os.path.exists(disk_path):
-                try:
-                    with open(disk_path, 'rb') as f:
-                        content = f.read()
-                    
-                    print(f"✓ Successfully read {len(content)} bytes from {disk_path}")
-                    return send_file(
-                        BytesIO(content),
-                        mimetype=file_type,
-                        as_attachment=False
-                    )
-                except Exception as e:
-                    print(f"✗ Error reading photo file: {e}")
-                    import traceback
-                    traceback.print_exc()
-            else:
-                print(f"✗ File does not exist: {disk_path}")
+        # Check if data is stored in database
+        if 'data' in photo_meta:
+            try:
+                # Decode base64 data
+                image_data = base64.b64decode(photo_meta['data'])
+                print(f"✓ Successfully decoded {len(image_data)} bytes from database")
+                return send_file(
+                    BytesIO(image_data),
+                    mimetype=file_type,
+                    as_attachment=False
+                )
+            except Exception as e:
+                print(f"✗ Error decoding photo data: {e}")
+                import traceback
+                traceback.print_exc()
         else:
-            print(f"✗ No storage_path in photo metadata")
+            # Fallback to file system (for backward compatibility)
+            storage_path = photo_meta.get('storage_path')
+            if storage_path:
+                # If storage_path is a relative URL (starts with /uploads), convert to disk path
+                if storage_path.startswith('/uploads/'):
+                    # Remove /uploads/ prefix and use the rest as relative path
+                    relative_path = storage_path[9:]  # len('/uploads/') = 9
+                    disk_path = os.path.join(UPLOAD_FOLDER, relative_path)
+                elif storage_path.startswith('/'):
+                    disk_path = os.path.join(UPLOAD_FOLDER, storage_path.lstrip('/'))
+                else:
+                    disk_path = storage_path
+                
+                print(f"Looking for file at: {disk_path}")
+                
+                if os.path.exists(disk_path):
+                    try:
+                        with open(disk_path, 'rb') as f:
+                            content = f.read()
+                        
+                        print(f"✓ Successfully read {len(content)} bytes from {disk_path}")
+                        return send_file(
+                            BytesIO(content),
+                            mimetype=file_type,
+                            as_attachment=False
+                        )
+                    except Exception as e:
+                        print(f"✗ Error reading photo file: {e}")
+                        import traceback
+                        traceback.print_exc()
+                else:
+                    print(f"✗ File does not exist: {disk_path}")
+            else:
+                print(f"✗ No data or storage_path in photo metadata")
         
-        # Return error if file doesn't exist
+        # Return error if photo not found
         return jsonify({
             'success': False,
-            'message': 'Photo file not found on disk'
+            'message': 'Photo not found'
         }), 404
 
     except Exception as e:

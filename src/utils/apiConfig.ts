@@ -19,7 +19,7 @@ const getApiBaseUrl = (): string => {
                      (window.location.port === '5173' || window.location.port === '3000');
 
   if (isLocalDev) {
-    return 'http://localhost:5000';
+    return 'https://tristone.onrender.com';
   }
 
   // Detect Electron (renderer) via userAgent and detect production build (Vite)

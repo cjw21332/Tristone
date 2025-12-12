@@ -2,6 +2,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Image as ImageIcon, ZoomIn } from 'lucide-react';
 import { useState } from 'react';
+import { API_BASE_URL } from '../../../utils/apiConfig';
 
 interface ProgressEntry {
   id: string;
@@ -47,9 +48,7 @@ export default function ProjectProgressEntry() {
     return dateString;
   };
 
-  const displayPhotos = entry.photos && entry.photos.length > 0
-    ? entry.photos
-    : [];
+  const displayPhotos = entry.photos?.map(photo => API_BASE_URL + photo) || [];
 
   return (
     <div className="h-screen bg-gray-50 overflow-hidden flex flex-col">
