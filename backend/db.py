@@ -2,7 +2,7 @@ import os
 from pymongo import MongoClient
 
 # Read connection settings from environment with sensible defaults
-MONGO_URI = os.environ.get('MONGO_URI', 'mongodb+srv://tonetris76_db_user:EiaXN27MEIMGbET6@cluster0.sbjjfkf.mongodb.net/?retryWrites=true&w=majority')
+MONGO_URI = os.environ.get('MONGO_URI', 'mongodb://localhost:27017')
 DB_NAME = os.environ.get('DB_NAME', 'tristone_construction')
 
 # Create a single MongoClient for the application
