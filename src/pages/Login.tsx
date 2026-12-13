@@ -1,163 +1,98 @@
-import { useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import SuccessModal from '../components/SuccessModal';
+import { useState, type FormEvent } from 'react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import AuthLayout from '../components/layout/AuthLayout';
+import { TextField } from '../components/ui/Field';
+import { DEMO, isAuthenticated, login, usingDemoPassword } from '../lib/auth';
+import { useToast } from '../lib/toast';
+import { buttonVariants } from '@/components/ui/shadcn/button';
+import { cn } from '@/lib/utils';
 
-function Login() {
+export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const toast = useToast();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState<{ username?: string; password?: string }>({});
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  if (isAuthenticated()) return <Navigate to="/dashboard" replace />;
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    const next = {
+      username: username.trim() ? undefined : 'Enter your username.',
+      password: password ? undefined : 'Enter your password.',
+    };
+    setErrors(next);
+    if (next.username || next.password) return;
 
-    setTimeout(() => {
-      setIsLoading(false);
-      setShowSuccessModal(true);
-    }, 1500);
-  };
-
-  const handleSuccessClose = () => {
-    setShowSuccessModal(false);
-    setTimeout(() => {
-      navigate('/dashboard');
-    }, 300);
-  };
-
-  const handleForgotPassword = () => {
-    navigate('/forgot-password');
+    setLoading(true);
+    const ok = await login(username, password);
+    setLoading(false);
+    if (!ok) {
+      setErrors({ password: 'Incorrect username or password.' });
+      return;
+    }
+    toast.success('Welcome back', 'You are now signed in.');
+    navigate((location.state as { from?: string } | null)?.from ?? '/dashboard', { replace: true });
   };
 
   return (
-    <div className="min-h-screen w-full relative overflow-hidden flex items-center justify-center">
-      <div className="absolute inset-0 bg-[url('/bg.jpg')] bg-cover bg-center"></div>
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-sm"></div>
-
-      <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col items-center justify-center min-h-screen">
-
-        <div className="text-center mb-6 sm:mb-8 animate-fadeIn">
-          <div className="inline-flex items-center justify-center">
-            <img
-              src="/logo on the log in copy.png"
-              alt="TRI-STONE Construction Services"
-              className="h-20 sm:h-24 md:h-28 w-auto drop-shadow-2xl"
-            />
-          </div>
+    <AuthLayout title="Login as Admin" showReturn={false}>
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        <TextField
+          label="Username"
+          autoComplete="username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          placeholder="Enter your username"
+          error={errors.username}
+          autoFocus
+        />
+        <div className="relative">
+          <TextField
+            label="Password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter your password"
+            error={errors.password}
+            className="[&_input]:pr-12"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((s) => !s)}
+            className="absolute right-3 top-[34px] rounded p-1 text-muted-foreground hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+          >
+            {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+          </button>
         </div>
 
-        <div className="w-full max-w-md animate-slideUp">
-          <div className="bg-white rounded-2xl shadow-2xl p-8 sm:p-10 transition-all duration-300">
+        <Link to="/forgot-password" className="inline-block text-sm text-foreground/80 underline hover:text-brand">
+          Forgot password?
+        </Link>
 
-            <div className="text-center mb-8">
-              <h1 className="text-2xl sm:text-3xl font-bold text-[#1E1E1E] mb-2">
-                Login as Admin
-              </h1>
-            </div>
+        <button type="submit" disabled={loading} className={cn(buttonVariants(), 'w-full py-3.5 text-base')}>
+          {loading ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin" /> Logging in…
+            </>
+          ) : (
+            'Log in'
+          )}
+        </button>
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-
-              <div className="space-y-2">
-                <label
-                  htmlFor="username"
-                  className="block text-sm font-bold text-[#1E1E1E] uppercase tracking-wide"
-                >
-                  Username
-                </label>
-                <input
-                  id="username"
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="w-full px-4 py-3 border-2 border-[#FA5426] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 text-[#1E1E1E] placeholder-gray-400"
-                  placeholder="Enter your username"
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label
-                  htmlFor="password"
-                  className="block text-sm font-bold text-[#1E1E1E] uppercase tracking-wide"
-                >
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-[#FA5426] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FA5426] focus:border-transparent transition-all duration-200 text-[#1E1E1E] placeholder-gray-400 pr-12"
-                    placeholder="Enter your password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-[#FA5426] transition-colors duration-200"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-5 h-5" />
-                    ) : (
-                      <Eye className="w-5 h-5" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="text-left">
-                <button
-                  type="button"
-                  onClick={handleForgotPassword}
-                  className="text-sm text-[#1E1E1E] hover:text-[#FA5426] transition-colors duration-200 underline"
-                >
-                  Forgot Password?
-                </button>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full bg-[#FA5426] hover:bg-[#F57611] text-white font-bold py-3.5 px-6 rounded-lg transition-all duration-300 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg hover:shadow-xl disabled:opacity-70 disabled:cursor-not-allowed disabled:transform-none"
-              >
-                {isLoading ? (
-                  <span className="flex items-center justify-center">
-                    <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    Logging in...
-                  </span>
-                ) : (
-                  'Log in'
-                )}
-              </button>
-
-              <p className="text-center text-xs text-gray-600 mt-4">
-                For authorized administrators only.
-              </p>
-            </form>
-          </div>
-        </div>
-
-        <div className="mt-8 sm:mt-12 text-center animate-fadeIn">
-          <p className="text-white text-sm drop-shadow-lg">
-            Tri-stone Construction Services | All Rights Reserved
+        {usingDemoPassword() && (
+          <p className="rounded-lg bg-accent px-3 py-2 text-center text-xs text-muted-foreground">
+            Demo account: <b>{DEMO.username}</b> / <b>{DEMO.password}</b>
           </p>
-        </div>
-      </div>
-
-      <SuccessModal
-        isOpen={showSuccessModal}
-        onClose={handleSuccessClose}
-        message="You have successfully logged in to the system."
-      />
-    </div>
+        )}
+      </form>
+    </AuthLayout>
   );
 }
-
-export default Login;

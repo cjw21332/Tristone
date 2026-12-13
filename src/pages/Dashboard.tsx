@@ -1,193 +1,145 @@
-import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ArrowUpRight } from 'lucide-react';
-import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, ArrowUpRight, Boxes, Building2, CalendarClock, ClipboardList, Receipt, Wallet } from 'lucide-react';
+import AppShell from '@/components/layout/AppShell';
+import StatCard from '@/components/ui/StatCard';
+import StatusBadge from '@/components/portfolio/StatusBadge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/shadcn/card';
+import { Progress } from '@/components/ui/shadcn/progress';
+import { timeProgress, useCosts, useEmployees, useEntries, useInventory, useProjects } from '@/lib/models';
+import { daysBetween, formatDate, formatMoney, todayISO } from '@/lib/dates';
 
-interface DashboardCardProps {
-  title: string;
-  iconSrcOrange: string;
-  iconSrcWhite: string;
-  className?: string;
-  onClick?: () => void;
-}
-
-function DashboardCard({ title, iconSrcOrange, iconSrcWhite, className = '', onClick }: DashboardCardProps) {
-  const [isHovered, setIsHovered] = useState(false);
-
-  const getBackgroundStyle = () => {
-    if (isHovered) {
-      return {
-        backgroundImage: 'linear-gradient(180deg, #FA5426 0%, #F57611 100%)'
-      };
-    }
-    return {
-      backgroundColor: '#FFFFFF'
-    };
-  };
-
-  return (
-    <motion.div
-      onClick={onClick}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      style={getBackgroundStyle()}
-      className={`
-        ${isHovered
-          ? 'text-white'
-          : 'text-[#1E1E1E] border border-gray-200'
-        }
-        rounded-3xl p-8 shadow-md hover:shadow-xl
-        relative cursor-pointer transition-all duration-300 ease-in-out
-        flex flex-col justify-between min-h-[200px]
-        ${className}
-      `}
-      whileHover={{ scale: 1.03, y: -4 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-    >
-      <div className="absolute top-6 right-6">
-        <motion.div
-          className={`
-            w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ease-in-out
-            ${isHovered ? 'bg-white/20 backdrop-blur-sm' : 'bg-[#FA5426]/10'}
-          `}
-          animate={{
-            backgroundColor: isHovered ? 'rgba(255, 255, 255, 0.2)' : 'rgba(250, 84, 38, 0.1)'
-          }}
-        >
-          <ArrowUpRight
-            className={`w-5 h-5 transition-colors duration-300 ease-in-out ${isHovered ? 'text-white' : 'text-[#FA5426]'}`}
-            strokeWidth={2.5}
-          />
-        </motion.div>
-      </div>
-
-      <div className="flex flex-col justify-center flex-1">
-        <div className="mb-5 relative">
-          <motion.img
-            src={iconSrcOrange}
-            alt={title}
-            className="object-contain w-20 h-20 absolute"
-            initial={{ opacity: 1 }}
-            animate={{
-              opacity: isHovered ? 0 : 1,
-              scale: isHovered ? 0.9 : 1
-            }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
-          />
-          <motion.img
-            src={iconSrcWhite}
-            alt={title}
-            className="object-contain w-20 h-20"
-            initial={{ opacity: 0 }}
-            animate={{
-              opacity: isHovered ? 1 : 0,
-              scale: isHovered ? 1 : 0.9
-            }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
-          />
-        </div>
-
-        <h2 className="font-bold leading-snug text-[22px] transition-colors duration-300">
-          {title.split('&').map((part, i) => (
-            <span key={i}>
-              {part.trim()}
-              {i < title.split('&').length - 1 && <> &<br /></>}
-            </span>
-          ))}
-        </h2>
-      </div>
-    </motion.div>
-  );
-}
+const MODULES = [
+  { title: 'Projects', description: 'Progress logs, crew, materials, files', icon: '/icons/portfolio-orange.png', hover: '/icons/portfolio-white.png', to: '/portfolio-management' },
+  { title: 'Costs & Receipts', description: 'Expenses per project', icon: '/icons/costs-orange.png', hover: '/icons/costs-white.png', to: '/costs' },
+  { title: 'Employees & Payroll', description: 'Roster, days worked, payslips', icon: '/icons/employees-orange.png', hover: '/icons/employees-white.png', to: '/employees' },
+  { title: 'Inventory & Materials', description: 'Stock, usage and reorders', icon: '/icons/inventory-orange.png', hover: '/icons/inventory-white.png', to: '/inventory' },
+  { title: 'Reports & Analytics', description: 'Budgets, spend and exports', icon: '/icons/reports-orange.png', hover: '/icons/reports-white.png', to: '/reports' },
+];
 
 export default function Dashboard() {
-  const navigate = useNavigate();
+  const { items: projects } = useProjects();
+  const { items: costs } = useCosts();
+  const { items: employees } = useEmployees();
+  const { items: inventory } = useInventory();
+  const { items: entries } = useEntries();
 
-  const handleLogout = () => {
-    navigate('/');
-  };
+  const ongoing = projects.filter((p) => p.status === 'Ongoing');
+  const overdue = ongoing.filter((p) => daysBetween(p.deadline) > 0);
+  const month = todayISO().slice(0, 7);
+  const monthSpend = costs.filter((c) => c.date.startsWith(month)).reduce((s, c) => s + c.amount, 0);
+  const payroll = employees.filter((e) => e.status === 'Active').reduce((s, e) => s + e.dailyRate * e.daysWorked, 0);
+  const low = inventory.filter((i) => i.quantity <= i.reorderLevel);
+  const upcoming = [...ongoing].sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 5);
+  const title = (id: string) => projects.find((p) => p.id === id)?.title ?? '—';
+  const activity = [
+    ...entries.map((e) => ({ id: e.id, date: e.date, icon: ClipboardList, text: `Progress logged on ${title(e.projectId)}`, to: `/portfolio-management/${e.projectId}/entries/${e.id}` })),
+    ...costs.map((c) => ({ id: c.id, date: c.date, icon: Receipt, text: `${formatMoney(c.amount)} · ${c.vendor} (${title(c.projectId)})`, to: '/costs' })),
+  ]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 6);
 
   return (
-    <main className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto px-6 md:px-12 py-8">
-        <header className="mb-12">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 mb-10">
-            <div className="flex items-center">
-              <img
-                src="/Logo for dashboard copy.png"
-                alt="TRI-STONE Construction Services"
-                className="h-14 w-auto"
-              />
-            </div>
-
-            <div className="flex-1 flex justify-center">
-              <div className="text-center">
-                <div className="flex items-center justify-center gap-3 mb-1">
-                  <img
-                    src="/Dashboard.png"
-                    alt="Dashboard"
-                    className="w-7 h-7 object-contain"
-                  />
-                  <h1 className="text-3xl font-bold text-[#1E1E1E]">
-                    Dashboard Overview
-                  </h1>
-                </div>
-                <p className="text-sm text-gray-500">
-                  Your complete overview of system reports and management tools.
-                </p>
-              </div>
-            </div>
-
-            <motion.button
-              onClick={handleLogout}
-              className="bg-[#FA5426] hover:bg-[#E94A1F] text-white rounded-full px-8 py-3 font-bold text-sm uppercase tracking-wide shadow-md transition-colors duration-200"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-            >
-              LOG OUT
-            </motion.button>
-          </div>
-        </header>
-
-        <section className="flex items-center justify-center min-h-[calc(100vh-280px)]">
-          <div className="space-y-6 w-full">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <DashboardCard
-                title="Portfolio Management"
-                iconSrcOrange="/PortfolioManagement_orange.png"
-                iconSrcWhite="/Portfolio Management icon.png"
-                onClick={() => navigate('/portfolio-management')}
-              />
-
-              <DashboardCard
-                title="Project Costs & Receipts"
-                iconSrcOrange="/Project Costs & Receipts icon.png"
-                iconSrcWhite="/ProjecCostAndReceipts_white.png"
-              />
-
-              <DashboardCard
-                title="Employees & Payroll"
-                iconSrcOrange="/Employees & Payroll icon.png"
-                iconSrcWhite="/Employees_white.png"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <DashboardCard
-                title="Inventory & Materials"
-                iconSrcOrange="/Inventory & Materials icon.png"
-                iconSrcWhite="/Inventory_white.png"
-              />
-
-              <DashboardCard
-                title="Reports & Analytics"
-                iconSrcOrange="/Reports & Analytics Icon.png"
-                iconSrcWhite="/Reports_white.png"
-              />
-            </div>
-          </div>
-        </section>
+    <AppShell title="Dashboard" subtitle={new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}>
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard icon={Building2} label="Ongoing projects" value={ongoing.length} hint={`${projects.length} total`} />
+        <StatCard icon={CalendarClock} label="Overdue" value={overdue.length} tone={overdue.length ? 'warn' : 'good'} hint={overdue.map((p) => p.title).join(', ') || 'All on schedule'} />
+        <StatCard icon={Receipt} label="Spend this month" value={formatMoney(monthSpend)} />
+        <StatCard icon={Wallet} label="Open payroll" value={formatMoney(payroll)} hint="Current period, gross" />
       </div>
-    </main>
+
+      {low.length > 0 && (
+        <Link to="/inventory" className="mb-6 flex items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm hover:bg-destructive/10">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+          <span>
+            <b>{low.length} item{low.length > 1 ? 's' : ''} low on stock:</b> {low.map((i) => `${i.name} (${i.quantity} ${i.unit})`).join(', ')}
+          </span>
+          <ArrowUpRight className="ml-auto h-4 w-4 shrink-0" />
+        </Link>
+      )}
+
+      <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-5">
+        <Card className="lg:col-span-3">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Upcoming deadlines</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {upcoming.length ? (
+              upcoming.map((p) => {
+                const left = -daysBetween(p.deadline);
+                return (
+                  <Link key={p.id} to={`/portfolio-management/${p.id}`} className="block rounded-lg p-2 -m-2 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
+                      <span className="truncate font-medium">{p.title}</span>
+                      <span className={left < 0 ? 'shrink-0 font-medium text-destructive' : 'shrink-0 text-muted-foreground'}>
+                        {left < 0 ? `${-left} days overdue` : `${left} days left · ${formatDate(p.deadline)}`}
+                      </span>
+                    </div>
+                    <Progress value={timeProgress(p)} className="h-1.5" aria-label={`${p.title} timeline`} />
+                  </Link>
+                );
+              })
+            ) : (
+              <p className="text-sm text-muted-foreground">No ongoing projects.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Recent activity</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {activity.length ? (
+              <ul className="space-y-3">
+                {activity.map((a) => (
+                  <li key={a.id}>
+                    <Link to={a.to} className="flex items-start gap-3 text-sm hover:text-primary">
+                      <a.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                      <span className="min-w-0 flex-1 truncate">{a.text}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">{formatDate(a.date)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">Nothing logged yet.</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Modules</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {MODULES.map((m) => (
+          <Link
+            key={m.to}
+            to={m.to}
+            className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card p-5 shadow-sm transition-all hover:-translate-y-1 hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40"
+          >
+            <span className="absolute inset-0 bg-gradient-to-b from-brand to-brand-light opacity-0 transition-opacity duration-300 group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
+            <ArrowUpRight className="absolute right-4 top-4 h-5 w-5 text-primary transition-colors group-hover:text-white group-focus-visible:text-white" />
+            <span className="relative h-12 w-12">
+              <img src={m.icon} alt="" className="absolute inset-0 h-12 w-12 object-contain transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0" />
+              <img src={m.hover} alt="" className="absolute inset-0 h-12 w-12 object-contain opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+            </span>
+            <span className="relative mt-4 font-bold transition-colors group-hover:text-white group-focus-visible:text-white">{m.title}</span>
+            <span className="relative mt-0.5 text-xs text-muted-foreground transition-colors group-hover:text-white/90 group-focus-visible:text-white/90">{m.description}</span>
+          </Link>
+        ))}
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <StatCard icon={Boxes} label="Inventory items" value={inventory.length} />
+        <StatCard icon={Wallet} label="Stock value" value={formatMoney(inventory.reduce((s, i) => s + i.quantity * i.unitCost, 0))} />
+        <StatCard icon={Receipt} label="All-time spend" value={formatMoney(costs.reduce((s, c) => s + c.amount, 0))} />
+        <Card className="flex items-center justify-between p-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Completed</p>
+            <p className="mt-1 text-2xl font-bold">{projects.length - ongoing.length}</p>
+          </div>
+          <StatusBadge status="Completed" />
+        </Card>
+      </div>
+    </AppShell>
   );
 }
