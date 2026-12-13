@@ -1,0 +1,127 @@
+@import url("https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap");
+@import "tailwindcss";
+
+/*
+  Visual thesis: a builder's site board. Concrete-grey paper, charcoal steel, one safety-orange
+  accent (from the logo's cross) reserved for actions. Condensed Archivo for headings like site
+  signage; regular-width Archivo for reading. Square-ish corners, hairline rules, real photos large.
+*/
+@theme {
+  --font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --color-paper: #f1f1ee;
+  --color-paper-2: #e6e6e1;
+  --color-ink: #17191c;
+  --color-ink-2: #3d4147;
+  --color-muted: #5d636b;
+  --color-steel: #22252a;
+  --color-steel-2: #2e3238;
+  --color-rule: #cfcfc8;
+  --color-brand: #e8491d;
+  --color-brand-hover: #cc3d14;
+  --radius-xs: 2px;
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+    font-size: 17px;
+    line-height: 1.6;
+  }
+  .display {
+    font-stretch: 72%;
+    font-weight: 750;
+    line-height: 0.95;
+    letter-spacing: -0.01em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-brand);
+    color: white;
+  }
+}
+
+@utility btn {
+  @apply inline-flex h-12 items-center justify-center gap-2 rounded-xs px-6 text-[15px] font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+}
+@utility btn-primary {
+  @apply btn bg-brand text-white hover:bg-brand-hover;
+}
+@utility btn-ghost-dark {
+  @apply btn border border-ink/25 text-ink hover:border-ink hover:bg-ink hover:text-paper;
+}
+@utility field {
+  @apply block h-12 w-full rounded-xs border border-rule bg-white px-3.5 text-base text-ink placeholder:text-muted/70 focus:border-ink focus:ring-2 focus:ring-brand/30 focus:outline-none;
+}
+.field[aria-invalid="true"] {
+  border-color: var(--color-brand);
+}
+
+/* transitions.dev — menu dropdown (mobile nav) */
+:root {
+  --dropdown-open-dur: 250ms;
+  --dropdown-close-dur: 150ms;
+  --dropdown-pre-scale: 0.97;
+  --dropdown-closing-scale: 0.99;
+  --dropdown-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --modal-open-dur: 250ms;
+  --modal-close-dur: 150ms;
+  --modal-scale: 0.96;
+  --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.t-dropdown {
+  transform-origin: top right;
+  transform: scale(var(--dropdown-pre-scale));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dropdown-open-dur) var(--dropdown-ease),
+    opacity var(--dropdown-open-dur) var(--dropdown-ease);
+}
+.t-dropdown.is-open {
+  transform: scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+.t-dropdown.is-closing {
+  transform: scale(var(--dropdown-closing-scale));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dropdown-close-dur) var(--dropdown-ease),
+    opacity var(--dropdown-close-dur) var(--dropdown-ease);
+}
+
+/* transitions.dev — modal open/close (project lightbox, native <dialog>) */
+.t-modal {
+  transform: scale(var(--modal-scale));
+  opacity: 0;
+  transition:
+    transform var(--modal-open-dur) var(--modal-ease),
+    opacity var(--modal-open-dur) var(--modal-ease);
+}
+.t-modal.is-open {
+  transform: scale(1);
+  opacity: 1;
+}
+dialog.lightbox::backdrop {
+  background: rgb(10 11 13 / 0.88);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-dropdown,
+  .t-modal {
+    transition: none !important;
+  }
+}

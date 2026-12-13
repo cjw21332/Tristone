@@ -4,7 +4,7 @@
 
 # Tri-Stone Construction — Admin Suite
 
-**One place to run a construction business:** projects and daily site progress, costs and receipts, crew and payroll, inventory and materials, and live reports. Light and dark themes, desktop and mobile.
+**Admin suite + company website.** One place to run a construction business: projects and daily site progress, costs and receipts, crew and payroll, inventory and materials, and live reports. Light and dark themes, desktop and mobile.
 
 ![React](https://img.shields.io/badge/React-18-149eca?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
@@ -16,7 +16,45 @@
 
 </div>
 
-## Highlights
+## Company website
+
+The public portfolio and inquiry site lives in [`website/`](website/). It shows the company's work and services, and its contact form saves inquiries to a Flask/MongoDB API.
+
+<img src="docs/screenshots/website/01-home-hero.jpg" alt="Company website hero: We build and renovate homes" width="100%" />
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/website/02-our-work.jpg" alt="Featured project: Sunrise Residence" /><br/><sub><b>Featured project</b>: Sunrise Residence</sub></td>
+<td width="50%"><img src="docs/screenshots/website/03-more-projects.jpg" alt="Project gallery" /><br/><sub><b>Gallery</b>: hover to focus (Aceternity Focus Cards), click to enlarge</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/website/06-lightbox.jpg" alt="Project lightbox" /><br/><sub><b>Lightbox</b>: keyboard arrows, Esc to close</sub></td>
+<td width="50%"><img src="docs/screenshots/website/04-services.jpg" alt="Services" /><br/><sub><b>Services</b>: each one pre-fills the inquiry form</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/website/05-contact.jpg" alt="Inquiry form" /><br/><sub><b>Inquiry form</b></sub></td>
+<td width="50%"><img src="docs/screenshots/website/07-contact-validation.jpg" alt="Inline validation" /><br/><sub><b>Validation</b>: inline errors, focus moves to the first problem</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="25%"><img src="docs/screenshots/website/08-mobile-home.jpg" alt="Mobile home" /></td>
+<td width="25%"><img src="docs/screenshots/website/09-mobile-menu.jpg" alt="Mobile menu" /></td>
+<td width="25%"><img src="docs/screenshots/website/10-mobile-work.jpg" alt="Mobile work" /></td>
+<td width="25%"><img src="docs/screenshots/website/11-mobile-contact.jpg" alt="Mobile contact" /></td>
+</tr>
+</table>
+
+<details><summary>Full page</summary>
+
+<img src="docs/screenshots/website/00-full-page.jpg" alt="Company website, full page" width="100%" />
+
+</details>
+
+Run it: `cd website && npm install && npm run dev -- --port 5174`. See [`website/README.md`](website/README.md) for the backend and pre-launch checklist.
+
+## Admin suite highlights
 
 | | |
 |---|---|
